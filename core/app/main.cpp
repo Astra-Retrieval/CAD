@@ -17,6 +17,8 @@
 #include <csignal>
 #include <cstdio>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -40,12 +42,6 @@ namespace {
 
 using astra::broker::Config;
 using astra::broker::Mode;
-
-astra::broker::Server* gServer = nullptr;
-
-void onSignal(int /*signal*/) {
-  if (gServer != nullptr) gServer->stop();
-}
 
 int usage() {
   (void)std::fputs(
@@ -181,10 +177,7 @@ int main(int argc, char** argv) {
   astra::broker::Server server(std::move(cfg), astra::engine::makeInProcessEngine());
   const auto port = server.start();
   if (!port) return fail(port.error().userMessage);
-  gServer = &server;
-  if (std::signal(SIGINT, onSignal) == SIG_ERR || std::signal(SIGTERM, onSignal) == SIG_ERR) {
-    return fail("signal handlers could not be installed");
-  }
+  server.stopOnTerminationSignals();
 
   // The shell waits for this line; failing to deliver it is fatal.
   if (std::printf("{\"port\":%u}\n", static_cast<unsigned>(port.value())) < 0 || std::fflush(stdout) != 0) {
@@ -192,19 +185,30 @@ int main(int argc, char** argv) {
   }
   astra::log::info("listening", {{"port", static_cast<std::int64_t>(port.value())}});
 
-  std::thread stdinWatch;
+  // The watcher thread outlives run(): it may still be blocked reading stdin
+  // when the process shuts down. The gate makes sure it never touches the
+  // server after main has started tearing it down.
+  struct Gate {
+    std::mutex mutex;
+    astra::broker::Server* server = nullptr;
+  };
+  const auto gate = std::make_shared<Gate>();
+  gate->server = &server;
   if (role == "sidecar") {
     // When the desktop shell exits, stdin closes and the core must not linger
     // with keys in memory.
-    stdinWatch = std::thread([&server] {
+    std::thread([gate] {
       char sink[64];
       while (readStdin(sink, sizeof sink) > 0) {}
-      server.stop();
-    });
-    stdinWatch.detach();
+      const std::lock_guard<std::mutex> lock(gate->mutex);
+      if (gate->server != nullptr) gate->server->stop();
+    }).detach();
   }
 
   server.run(std::max(2U, std::thread::hardware_concurrency()));
-  gServer = nullptr;
+  {
+    const std::lock_guard<std::mutex> lock(gate->mutex);
+    gate->server = nullptr;
+  }
   return 0;
 }

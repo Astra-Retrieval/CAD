@@ -4,8 +4,10 @@ Design decisions with rationale and rejected alternatives. Append-only; a
 reversed decision gets a new entry that supersedes the old one.
 
 Status values: **proposed** (awaiting your review), **accepted**,
-**superseded**. Everything below is *proposed* until you review the first-task
-documents. Entries marked **needs review** deviate from, or go beyond, the
+**superseded**. D-001 to D-019 were **accepted** by the owner on 2026-12-10
+("All decisions approved, start M0"); their individual status lines predate
+that approval. D-020 onward were made during M0 and are *proposed* until you
+review the M0 pull request. Entries marked **needs review** deviate from, or go beyond, the
 literal specification and should be looked at first.
 
 ---
@@ -173,3 +175,129 @@ SQLite Encryption Extension (paid).
 Status: proposed, needs review.
 "Astra CAD", binary `astracad-core`, extension `.astracad`, proto package
 `astra.cad.v1`, C++ namespace `astra`. Placeholders until you choose.
+
+---
+
+## Decisions made during M0
+
+### D-020 M0 server authentication is a single access token (temporary)
+Status: proposed, needs review.
+Decision: until accounts exist (M1), server mode authenticates the API with
+one 256-bit access token read from a file that must have mode 0600. The
+browser user pastes it once per page load; it is held only in memory and sent
+in `Hello`.
+Rationale: M0 must show the cube in a browser against a real server without
+shipping an unauthenticated endpoint, and without inventing a throwaway
+account system. The same `Hello.token` field carries the desktop per-session
+token.
+Rejected: no authentication on loopback only (the acceptance test needs TLS
+on a real listener); HTTP basic authentication (credentials in every request
+and in browser storage).
+Superseded by: user accounts, sessions, and one-time WebSocket tickets in M1.
+
+### D-021 The vendored mirror rebuilds GitHub source archives from git
+Status: proposed.
+Decision: `tools/mirror/vcpkg_asset.py` serves vcpkg downloads from the local
+mirror; on a miss it fetches the tagged commit with git, recreates the archive
+with `git archive | gzip -n`, and accepts it only if the SHA-512 pinned in the
+port matches. Plain HTTPS download is the last resort.
+Rationale: it produces byte-identical archives, so the pinned hashes are the
+only trust anchor, and it works where archive downloads are blocked but git
+access is allowed.
+Rejected: trusting unpinned downloads; committing 130 MB of archives to the
+repository.
+
+### D-022 vcpkg uses its built-in registry at a pinned commit
+Status: proposed.
+Decision: no `default-registry` in `vcpkg-configuration.json`. The registry is
+the vcpkg checkout itself at `ASTRA_VCPKG_COMMIT`, and `builtin-baseline` in
+`vcpkg.json` names the same commit. A lint rule keeps the three in step.
+Rationale: a git registry makes vcpkg contact GitHub on every run. The offline
+proof caught this.
+
+### D-023 Sanitizer builds use sanitizer-instrumented protobuf and Abseil
+Status: proposed.
+Decision: a second, small vcpkg manifest (`third_party/vcpkg/sanitizer`) and
+two triplets build protobuf and Abseil with ASan and with TSan. The `asan`,
+`tsan`, and `fuzz` presets refuse to configure without them.
+Rationale: those libraries change inline code, and under TSan class layout,
+when a sanitizer is active. Mixing was observed to crash inside protobuf.
+Rejected: building all dependencies per sanitizer (two more 25-minute OCCT
+builds for no benefit, since OCCT's ABI does not depend on the sanitizer);
+suppressing the crash.
+
+### D-024 Licence gates are our own scripts, not cargo-deny
+Status: proposed. Amends the tooling named in THIRD_PARTY_LICENSES.md.
+Decision: `tools/license-check/deps.py` evaluates SPDX expressions for the
+vcpkg, Cargo, and npm trees against one allowlist and also writes the
+CycloneDX bill of materials and the notice file. The npm tree additionally
+goes through `npm-licenses.mjs`.
+Rationale: one policy in one place, no extra tool to install or mirror, and
+the evaluator has seeded-failure tests. Security advisory scanning
+(`cargo audit`, `npm audit`) needs network access to advisory databases and
+is scheduled with the supply-chain work in M11.
+
+### D-025 The no-network gate traces system calls
+Status: proposed.
+Decision: on Linux the gate runs the packaged desktop app and the bare
+sidecar under `strace` and fails on any non-loopback address, any name
+resolution, or any listener off loopback. The checker has tests that make
+each forbidden call for real and require it to be caught.
+Rationale: a network namespace only proves the app survives without a
+network; tracing proves it never tries. macOS and Windows equivalents
+(packet-filter or firewall based) are planned with their runners.
+Note: connections to the local D-Bus system bus are local inter-process
+communication and are allowed.
+
+### D-026 Desktop tests on Linux use tauri-driver through a small WebDriver client
+Status: proposed. Implements D-011 for Linux.
+Decision: `tests/desktop` drives the release binary taken from the built
+`.deb` through `tauri-driver` with a standard-library WebDriver client. The
+browser suite stays in Playwright. Test bodies are not yet shared between the
+two; the shared adapter in D-011 is deferred until there are enough tests to
+justify it (M2).
+Rationale: no test hook exists inside the app, so the tested binary is the
+shipped binary.
+
+### D-027 CI is dormant until enabled, and keeps outputs on the runner
+Status: proposed.
+Decision: the workflow runs only when the repository variable
+`ASTRA_CI_ENABLED` is `true`, uses self-hosted runners only, and copies build
+outputs to the runner's disk instead of GitHub artifact storage.
+Rationale: nothing queues before runners exist, and no metered GitHub
+resource (minutes or storage) is used.
+
+### D-028 Only four protocol files exist in M0
+Status: proposed. Narrows task M0-06.
+Decision: `common`, `session`, `geometry`, and `envelope` are defined. The
+document, command, event, requirements, and review messages sketched in
+ARCHITECTURE.md are added in the milestone that implements them.
+Rationale: an unimplemented message in a versioned API is a promise that
+breaking-change checks then defend. `buf lint` runs now; `buf breaking`
+starts when M0 merges and there is a baseline to compare against.
+
+### D-029 Shutdown uses Asio signal handling and raw standard-input reads
+Status: proposed.
+Decision: termination signals are handled by `boost::asio::signal_set`, and
+the sidecar watches standard input with raw descriptor reads.
+Rationale: two real shutdown hangs were found by the tests. Reading standard
+input through C++ streams held a stream lock that process exit then waited
+on; and stopping the I/O context from a plain signal handler can deadlock on
+the scheduler lock.
+
+### D-030 Allowlist additions: Unicode-3.0 and MPL-2.0 in the Rust tree
+Status: proposed, needs review.
+Decision: `Unicode-3.0` (permissive, used by the ICU crates Tauri depends on)
+is added to the allowlist. Five Rust crates under MPL-2.0 (CSS parsing used by
+Tauri) are accepted unmodified under the existing MPL rule.
+Rationale: both are free for closed-source commercial use; MPL-2.0 obligations
+apply only to modified MPL files, and we modify none.
+
+### D-031 The Linux AppImage is for internal use until its bundled libraries are audited
+Status: proposed, needs review. See RISKS.md R-16.
+Decision: the `.deb` is the supported Linux package (it uses the system
+WebKitGTK and bundles only our binaries and OCCT). The AppImage is built and
+tested, but it bundles 200-odd distribution shared libraries chosen by the
+Tauri bundler; it must not be distributed outside the company until each has
+been checked.
+

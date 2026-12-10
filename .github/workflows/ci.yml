@@ -3,6 +3,8 @@
 #
 # Cost: this workflow uses self-hosted runners exclusively, which consume no
 # paid GitHub Actions minutes. It never falls back to GitHub-hosted runners.
+# Build outputs are kept on the runner's own disk (tools/ci/archive.sh), not in
+# GitHub artifact storage, which is metered for private repositories.
 # It stays dormant until the repository variable ASTRA_CI_ENABLED is set to
 # "true" (Settings > Secrets and variables > Actions > Variables), so nothing
 # queues before the runners exist. Runner setup: docs/CI.md.
@@ -49,11 +51,8 @@ jobs:
       - run: bash tools/ci/e2e.sh
       - name: Offline build inputs (vendored mirror)
         run: bash tools/mirror/populate.sh && bash tools/mirror/verify-offline.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: astra-cad-linux
-          path: build/dist/
-          retention-days: 14
+      - name: Keep the build outputs on this runner (no hosted artifact storage)
+        run: bash tools/ci/archive.sh
 
   macos:
     if: vars.ASTRA_CI_ENABLED == 'true'
@@ -70,11 +69,8 @@ jobs:
       - run: bash tools/ci/licenses.sh
       - run: bash tools/ci/package.sh
       - run: bash tools/ci/e2e.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: astra-cad-macos
-          path: build/dist/
-          retention-days: 14
+      - name: Keep the build outputs on this runner (no hosted artifact storage)
+        run: bash tools/ci/archive.sh
 
   windows:
     if: vars.ASTRA_CI_ENABLED == 'true'
@@ -91,8 +87,5 @@ jobs:
       - run: bash tools/ci/licenses.sh
       - run: bash tools/ci/package.sh
       - run: bash tools/ci/e2e.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: astra-cad-windows
-          path: build/dist/
-          retention-days: 14
+      - name: Keep the build outputs on this runner (no hosted artifact storage)
+        run: bash tools/ci/archive.sh

@@ -1,9 +1,10 @@
 # SECURITY
 
-Status: **initial threat model, pre-M0.** Updated every milestone. Controls
-described here are the design; none is implemented yet. Each control is listed
-with the milestone that delivers it and the negative test that proves it
-(section 13).
+Status: **threat model plus the M0 controls.** Updated every milestone. Most
+controls described here are still the design. The ones delivered in M0 are
+listed in section 16 with the tests that prove them; everything else is not
+implemented yet. Each control is listed with the milestone that delivers it
+and the negative test that proves it (section 13).
 
 Contents
 
@@ -22,6 +23,7 @@ Contents
 13. Negative-test matrix
 14. Product licensing
 15. Residual risks and explicit non-claims
+16. Implementation status after M0
 
 ---
 
@@ -503,13 +505,19 @@ overriding allow.
   default `OFF`; the Tauri updater plug-in is not a dependency).
 - The broker is the only process able to create sockets, and its socket
   factory requires a `Permit` for anything other than the loopback listener.
-- **CI no-network test** (M0): runs the packaged desktop app through a
-  scripted session (launch, model, save, export, quit) inside a network
-  namespace whose only interface is loopback, with a packet capture on all
-  interfaces and a syscall trace filtered on `connect`, `sendto`, and DNS
-  lookups. The test fails on any attempt to reach a non-loopback address,
-  including attempts that fail. Equivalent harnesses use the platform packet
-  filter on macOS and Windows Filtering Platform auditing on Windows.
+- **CI no-network test** (M0, as implemented on Linux): `tools/ci/no-network.sh`
+  runs the bare sidecar and the packaged desktop app under a system-call trace
+  (`strace -f -e trace=network`), drives the app until the cube is on screen,
+  shuts it down, and passes the trace to `tools/ci/netcheck.py`. The check
+  fails on any `connect`, `bind`, `sendto`, or `sendmsg` to a non-loopback
+  address (including attempts that fail), any use of port 53 even on loopback,
+  any name-service socket, any listener on a wildcard address, and any raw or
+  packet socket. The checker itself is tested by making each forbidden call
+  for real and requiring it to be caught, and it refuses empty or foreign
+  input rather than reporting it clean. The scripted session grows with the
+  product (model, save, export) in later milestones. Equivalent harnesses
+  using the platform packet filter on macOS and Windows Filtering Platform
+  auditing on Windows are planned with those runners and do not exist yet.
 - Fonts and assets are bundled; the UI makes no third-party requests, proven
   by the CSP and by a Playwright test that fails on any request to another
   origin.
@@ -523,12 +531,12 @@ grows with each milestone.
 
 | Control | Negative test | Milestone |
 |---|---|---|
-| Sidecar token | Connect without a token, with a wrong token, and with a correct token from a disallowed `Origin`; all refused and audited. | M0 |
-| Loopback bind | Start `sidecar` with a non-loopback bind address: refuses to start. Connect from a second network namespace: unreachable. | M0 |
-| No network | Scripted desktop session produces zero non-loopback connection attempts. | M0 |
-| TLS required | Start `server` on a non-loopback address without a certificate: refuses to start. Plain `ws://` off-loopback: refused. | M0 |
-| Security headers | Every response carries the exact header set in section 8. | M0 |
-| No third-party requests | Playwright fails on any cross-origin request. | M0 |
+| Sidecar token | Connect without a token, with a wrong token, and with a correct token from a disallowed `Origin`; all refused and logged (the tamper-evident audit log arrives in M1). | M0, done |
+| Loopback bind | Start `sidecar` with a bind address, port, or any server option: refuses to start. The kernel socket table shows the listener on `127.0.0.1` only. | M0, done |
+| No network | Packaged desktop session produces zero non-loopback connection attempts (section 12). | M0, done on Linux |
+| TLS required | Start `server` on a non-loopback address without a certificate: refuses to start. Plain `ws://` off-loopback: refused. | M0, done |
+| Security headers | Every response carries the exact header set in section 8. | M0, done |
+| No third-party requests | Playwright fails on any cross-origin request. | M0, done in Chromium |
 | Unauthenticated API | Any message before `Hello`, or with an invalid session: `UNAUTHENTICATED`, connection closed. | M1 |
 | File tamper | Flip one bit in the header, a slot, each chunk; truncate; reorder chunks; swap headers between files: every case refuses to open. | M1 |
 | Wrong key | Open with no matching slot or wrong passphrase: clear error, no plaintext. | M1 |
@@ -599,3 +607,50 @@ grows with each milestone.
 7. **Unsigned platform installers** (until the deferred paid signing steps are
    taken) trigger OS warnings and require users to verify our own signature
    manually. See COSTS.md.
+
+---
+
+## 16. Implementation status after M0
+
+What exists, and the test that proves each item. "Negative" means the test
+demonstrates the control refusing something.
+
+| Control | Where | Proof |
+|---|---|---|
+| Sidecar binds to `127.0.0.1` on an OS-chosen port and has no option to bind elsewhere | `core/app/main.cpp`, `core/broker/server.cpp` | `tests/py`: `test_nt_sidecar_is_loopback_only`, `test_nt_sidecar_cannot_be_told_to_bind_elsewhere`; `tests/desktop`: kernel socket table of the packaged app |
+| Per-session 256-bit token from the OS random source, passed on standard input, compared in constant time, held in guarded memory | `desktop/src-tauri/src/main.rs`, `core/base/secret.*`, `core/broker/session.cpp` | Negative: missing, wrong, short, and malformed tokens refused; token absent from the process list and environment; errors never echo it |
+| First message must be `Hello`; unauthenticated connections are dropped after 10 seconds; inbound frames are capped at 1 MiB; text frames are refused; at most 64 connections | `core/broker/session.cpp`, `server.cpp` | Negative tests in `tests/py`, and the session fuzzer's invariant that no mesh is ever returned before authentication |
+| `Origin` allowlist (desktop) and same-origin check (server) on the WebSocket upgrade | `core/broker/http.cpp` | Negative: foreign and missing origins refused in both modes; fuzzed |
+| TLS 1.2 or newer is mandatory on any non-loopback listener; the server refuses to start without a certificate and key | `core/broker/server.cpp` | Negative: start-up refused off loopback without TLS; plaintext and TLS 1.1 refused by a TLS listener |
+| Exact security header set, strict Content Security Policy with no inline or evaluated script, Trusted Types required | `core/broker/http.cpp` | Unit test, HTTP test against the binary, and a Playwright test; the UI bundle gate rejects inline scripts, source maps, and remote URLs |
+| Static files cannot escape the served directory, including through symbolic links and encodings | `core/broker/http.cpp` | Negative tests and a fuzzer whose property is exactly this |
+| Access-token file must be private (mode 0600) and well formed | `core/app/main.cpp` | Negative: group- or world-readable, missing, and malformed files refused |
+| The sidecar exits when the shell goes away; no core dumps | `core/app/main.cpp` | Tests in `tests/py` and `tests/desktop` |
+| Desktop webview: empty capability set, one command, no global Tauri object, no plug-ins, no updater | `desktop/src-tauri` | Lint gate and a WebDriver test on the packaged app |
+| Offline by default | whole product | Section 12 |
+| OCCT stays inside the kernel adapter and out of the browser | `core/geom/occt` | Lint gate with a seeded-violation check |
+| Pinned, hash-verified dependencies; vendored mirror; bill of materials; licence allowlist | `vcpkg.json`, lockfiles, `tools/mirror`, `tools/license-check` | Lint gate, offline proof inside an empty network namespace, licence tests with seeded failures |
+| Memory-safety and concurrency testing | `tools/ci/sanitizers.sh`, `tools/ci/fuzz.sh` | ASan with UBSan and TSan over unit and end-to-end tests; three fuzzers |
+
+Findings during M0, all fixed, each with a regression test or gate:
+
+1. Shutdown could hang with a connection open: a thread reading standard
+   input through a C++ stream held the stream lock while process exit waited
+   on it. A hung sidecar would have kept the session token in memory after the
+   shell had gone.
+2. Shutdown could hang intermittently on `SIGTERM`: the I/O context was
+   stopped from a plain signal handler, which is not safe. Same consequence.
+3. The guarded-memory allocator could be used before libsodium was
+   initialized, which crashed.
+4. vcpkg contacted GitHub on every build because of a git registry setting,
+   which contradicted the offline-build requirement.
+5. Sanitized test code was linked against unsanitized protobuf, which hid real
+   findings behind a crash inside the library.
+
+Not yet delivered (and therefore not claimed): accounts and sessions, the
+policy service, the audit log, key management, file encryption, process
+sandboxing of the engine, and every control marked M1 or later in section 13.
+In M0 the engine runs inside the broker process. Until M1 the only thing
+protecting a server-mode deployment is the access token and TLS, so M0 server
+builds are for development and internal evaluation only.
+

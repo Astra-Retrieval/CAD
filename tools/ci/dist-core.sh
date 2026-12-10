@@ -40,8 +40,14 @@ case "$(uname -s)" in
     strip -x "$out/astracad-core"
     ;;
   *)
-    echo "dist-core.sh: use tools/ci/dist-core.ps1 on Windows" >&2
-    exit 1
+    # Windows (Git Bash). Not yet verified on a real machine. Windows loads
+    # DLLs from the executable's own directory, so the OCCT DLLs sit beside
+    # the executable instead of in lib/; they remain separate, replaceable
+    # files, which is what the LGPL requires.
+    rmdir "$out/lib"
+    rm -f "$out/astracad-core"
+    cp "$bin.exe" "$out/astracad-core.exe"
+    cp "$ASTRA_INSTALLED"/bin/TK*.dll "$out/"
     ;;
 esac
 
@@ -54,4 +60,4 @@ for port in opencascade protobuf boost-asio boost-beast openssl libsodium zstd a
 done
 
 # Self-check: the packaged binary must start using only its own lib directory.
-env -u LD_LIBRARY_PATH -u DYLD_LIBRARY_PATH "$out/astracad-core" version
+env -u LD_LIBRARY_PATH -u DYLD_LIBRARY_PATH "$out/astracad-core" version | tee "$out/VERSION"

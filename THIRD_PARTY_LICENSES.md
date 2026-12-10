@@ -102,8 +102,11 @@ No dependency is loaded from a CDN. The production bundle embeds a generated
 
 | Dependency | Purpose | Licence | Obligations |
 |---|---|---|---|
-| Tauri 2 and its crates | Desktop shell, bundler | MIT OR Apache-2.0 | Notices shipped; full Cargo tree checked by cargo-deny against the allowlist. |
-| WebKitGTK (Linux) | System webview | LGPL-2.1 | **System shared library**, not bundled in `.deb`. The AppImage question (bundling LGPL libraries as replaceable shared objects with notices) is settled in M0 packaging. |
+| Tauri 2 and its crates | Desktop shell, bundler | MIT OR Apache-2.0 | Notices shipped; the full Cargo tree (406 crates across all platforms) is checked by `tools/license-check/deps.py` against the allowlist. Five transitive crates are MPL-2.0 (unmodified) and 19 carry Unicode-3.0 (permissive); see DECISIONS.md D-030. |
+| WebKitGTK (Linux) | System webview | LGPL-2.1 | **System shared library**, not bundled in the `.deb`, which declares it as a package dependency. |
+| Libraries bundled into the AppImage by the Tauri bundler | WebKitGTK, GTK, GStreamer, and about 200 dependent shared libraries copied from the build machine | Mostly LGPL and permissive; **not yet audited individually** | All are separate, replaceable shared objects. The AppImage is internal-only until a per-library inventory is gated (DECISIONS.md D-031, RISKS.md R-16). |
+| `libgsttauriasset.so` | GStreamer plug-in the Tauri bundler adds to Linux packages (media over the asset protocol; unused by us) | MIT OR Apache-2.0 (Tauri project) | Prebuilt binary fetched by the bundler and verified against a hash compiled into the Tauri CLI. Shipped in the `.deb` and AppImage as a separate file. |
+| AppImage runtime, AppRun, linuxdeploy | AppImage launcher and packer | MIT | Fetched by the Tauri bundler at package time; the runtime and AppRun are embedded in the AppImage. Not yet in the vendored mirror (PROGRESS.md). |
 | WKWebView (macOS) | System webview | Part of macOS | None. |
 | WebView2 runtime (Windows) | System webview | Microsoft redistributable, free | Redistribution terms followed if the fixed runtime is bundled (COSTS.md 4.3). |
 
@@ -128,12 +131,21 @@ Explicitly **not** used: the Tauri updater plug-in, any telemetry crate.
 | Playwright | Apache-2.0 | |
 | GoogleTest | BSD-3-Clause | Linked into test binaries only. |
 | pytest | MIT | |
+| websockets (Python) | BSD-3-Clause | Test client only. |
+| protobuf (Python runtime) | BSD-3-Clause | Test client only. |
+| Pillow | MIT-CMU (HPND) | Screenshot analysis in tests only. |
+| tauri-driver | MIT OR Apache-2.0 | WebDriver bridge for desktop tests. |
+| WebKitWebDriver (webkit2gtk-driver) | LGPL-2.1 / BSD | Standalone test tool from the distribution. |
+| strace | LGPL-2.1-or-later | Standalone tool for the no-network gate. |
+| patchelf | **GPL-3.0** | Standalone tool that edits the run path of our binaries. It injects no code of its own into them. |
+| Xvfb, ImageMagick | MIT/X11, ImageMagick licence (Apache-2.0 style) | Virtual display and screenshots in tests. |
+| compiler-rt (libclang-rt) | Apache-2.0 with LLVM exception | Sanitizer and fuzzer runtimes, test builds only. |
 | cppcheck | **GPL-3.0** | Executed as a standalone analysis tool. No cppcheck code is linked, bundled, or injected into any artifact. |
 | buf | Apache-2.0 | Protobuf lint and breaking-change detection. |
 | protoc-gen-es | Apache-2.0 | Generated code carries no licence obligation beyond the runtime's. |
 | SoftHSM2 | BSD-2-Clause | PKCS#11 tests only. |
-| cargo-deny, cargo-audit | MIT OR Apache-2.0 | |
-| CycloneDX generators (npm, Cargo, CLI) | Apache-2.0 | |
+| cargo-audit | MIT OR Apache-2.0 | Planned for M11 advisory scanning. Licence gating is done by our own script (DECISIONS.md D-024), not cargo-deny. |
+| CycloneDX | none | The bill of materials is written by our own script; no generator dependency. |
 | WiX Toolset (via Tauri, Windows .msi) | MS-RL | Build tool only; version and terms re-verified in M0 (newer WiX releases changed their maintenance terms). Fallback: Tauri's NSIS bundler (zlib licence). |
 | Podman | Apache-2.0 | |
 | GnuPG | GPL-3.0 | Standalone signing tool; nothing linked. |
@@ -147,8 +159,50 @@ Explicitly **not** used: the Tauri updater plug-in, any telemetry crate.
 | Material library | Compiled by us from public-domain property data | Sources recorded per entry. |
 | Breached-password list (server) | To be selected in M12 under a permissive or public-domain licence | Optional; the check is skipped with a notice if no list is installed. |
 
+## 7a. Pinned versions as built in M0
+
+Exact versions come from the lockfiles and are listed in the generated bill of
+materials (`build/dist/astra-cad.cdx.json`, 636 components) and notice file
+(`build/dist/licenses.txt`), which ships inside every package. The principal
+ones:
+
+| Component | Version | Licence as declared by the pinned package |
+|---|---|---|
+| OCCT | 8.0.1 | LGPL-2.1-only (with the OCCT exception) |
+| Protocol Buffers | 7.36.2 (protoc 36.2) | BSD-3-Clause |
+| Abseil | 20260107.1 | Apache-2.0 |
+| Boost (Asio, Beast, and about 50 supporting libraries) | 1.92.0 | BSL-1.0 |
+| OpenSSL | 3.5.10 | Apache-2.0 |
+| libsodium | 1.0.22 | ISC |
+| zstd | 1.6.0 | BSD-3-Clause, elected from the BSD-3-Clause OR GPL-2.0-only dual licence |
+| GoogleTest | 1.18.0 | BSD-3-Clause (tests only) |
+| React, React DOM | 19.3.1 | MIT |
+| three.js | 0.187.0 | MIT |
+| @bufbuild/protobuf | 2.17.0 | Apache-2.0 AND BSD-3-Clause |
+| fzstd | 0.1.1 | MIT |
+| Tauri | 2.13.0 | MIT OR Apache-2.0 |
+
+Linkage as verified on the Linux release binary: OCCT is the only third-party
+library loaded dynamically (eleven `libTK*.so.8.0` files in `lib/`, found
+through the run path `$ORIGIN/lib`); everything else in the table's first
+block is linked statically. OpenSSL is therefore static, not "dynamic or
+static" as first planned. The package stage fails if the core gains any other
+dynamic dependency.
+
+OCCT is built from the unmodified upstream source archive. The vcpkg overlay
+port (`third_party/vcpkg/ports/opencascade`) changes build options only (no
+visualization, OpenGL, or X11); it carries the same patches as the upstream
+vcpkg port, which adjust the build system and are part of the corresponding
+source offer.
+
+Not yet used, although listed above as planned: Eigen, SQLite, Zustand,
+three-mesh-bvh, Emscripten, the Inter font, SoftHSM2, and libharu. They are
+verified against their pinned versions when first added.
+
 ## 8. Change log
 
 | Date | Change |
 |---|---|
 | 2026-12-10 | Initial planned list. |
+| 2026-12-10 | M0: versions pinned and built; section 7a added; licence gate implemented by our own scripts; Tauri bundler components, test tools, and the Unicode-3.0 allowlist entry recorded. |
+

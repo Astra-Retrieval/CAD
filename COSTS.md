@@ -100,8 +100,18 @@ but it is not identical to shipping Safari. Real-Safari smoke tests run on
 your Mac runner through `safaridriver`, which is free and included with
 macOS.
 
+### 4.5 GitHub artifact and cache storage
+
+GitHub meters artifact and cache storage for private repositories beyond a
+free allowance. The workflow uses neither: outputs are copied to the runner's
+own disk (`tools/ci/archive.sh`), and dependency caches live in
+`~/astra-deps` on the runner. If you later want downloadable artifacts on
+GitHub, that is a deferred, optional step and would be listed in section 3.
+
 ## 5. Change log
 
 | Date | Change |
 |---|---|
 | 2026-12-10 | Initial version. No paid item is in use. |
+| 2026-12-10 | M0 complete on Linux. Still no paid item in use. Confirmed in practice: every dependency came through vcpkg, npm, Cargo, pip, or the distribution's package manager at no cost; CI uses self-hosted runners only and is dormant until enabled; build outputs stay on the runner instead of GitHub artifact storage (metered for private repositories); no platform signing is attempted; the release signature step is off unless you supply your own Ed25519 key. |
+

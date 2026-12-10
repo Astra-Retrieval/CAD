@@ -16,7 +16,9 @@ class Server {
   Result<std::uint16_t> start();
   // Blocks, serving connections on `threads` threads, until stop() is called.
   void run(unsigned threads);
-  void stop();  // thread-safe
+  void stop();  // thread-safe; not for use inside a signal handler
+  // Stops the server on SIGINT or SIGTERM. Call after start(), before run().
+  void stopOnTerminationSignals();
 
  private:
   struct Impl;

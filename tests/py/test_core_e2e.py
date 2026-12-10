@@ -331,3 +331,13 @@ def test_nt_server_token_file_must_be_private_and_valid(tmp_path):
     assert "not-a-token" not in p.stderr  # the token value is never echoed
     p = subprocess.run([core_path(), "server"], capture_output=True, text=True, timeout=10)
     assert p.returncode != 0 and "--token-file" in p.stderr
+
+
+def test_nt_sidecar_cannot_be_told_to_bind_elsewhere():
+    # The sidecar has no bind or port option at all: asking for one is an error
+    # before any socket is opened (SECURITY.md section 13, "Loopback bind").
+    for extra in (["--bind", "0.0.0.0"], ["--port", "9000"], ["--tls-cert", "x"], ["--static-dir", "."]):
+        proc = subprocess.run([core_path(), "sidecar", *extra], input=b"00" * 32 + b"\n",
+                              capture_output=True, timeout=10)
+        assert proc.returncode != 0, extra
+        assert b'"port"' not in proc.stdout, extra

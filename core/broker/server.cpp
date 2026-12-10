@@ -1,11 +1,14 @@
 #include "broker/server.h"
 
+#include <csignal>
+
 #include <boost/asio/as_tuple.hpp>
 #include <boost/asio/awaitable.hpp>
 #include <boost/asio/co_spawn.hpp>
 #include <boost/asio/detached.hpp>
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/signal_set.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/asio/strand.hpp>
 #include <boost/asio/use_awaitable.hpp>
@@ -198,6 +201,7 @@ struct Server::Impl {
   net::io_context ioc;
   tcp::acceptor acceptor{ioc};
   std::optional<net::ssl::context> tls;
+  std::optional<net::signal_set> signals;
 
   net::awaitable<void> acceptLoop() {
     for (;;) {
@@ -269,6 +273,17 @@ Result<std::uint16_t> Server::start() {
   const std::uint16_t port = impl_->acceptor.local_endpoint(ec).port();
   net::co_spawn(impl_->ioc, impl_->acceptLoop(), net::detached);
   return port;
+}
+
+void Server::stopOnTerminationSignals() {
+  // Asio's signal_set does only async-signal-safe work in the handler and
+  // completes on the io_context. Calling io_context::stop() directly from a
+  // signal handler can deadlock when the signal interrupts a thread that
+  // holds the scheduler lock (observed as an intermittent hang on SIGTERM).
+  net::signal_set& signals = impl_->signals.emplace(impl_->ioc, SIGINT, SIGTERM);
+  signals.async_wait([this](const boost::system::error_code& ec, int /*signal*/) {
+    if (!ec) impl_->ioc.stop();
+  });
 }
 
 void Server::run(unsigned threads) {
