@@ -1,4 +1,4 @@
-# libFuzzer harnesses for every parser that touches untrusted bytes in M0.
+# libFuzzer harnesses for every parser that touches untrusted bytes in M0 and M1.
 # Build with the "fuzz" preset (Clang, ASan + UBSan). CI runs each harness for
 # a bounded time; any crash, leak, or undefined behaviour fails the stage.
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -15,3 +15,5 @@ endfunction()
 astra_fuzzer(session_fuzz session_fuzz.cpp)
 astra_fuzzer(mesh_decode_fuzz mesh_decode_fuzz.cpp)
 astra_fuzzer(http_fuzz http_fuzz.cpp)
+astra_fuzzer(value_json_fuzz value_json_fuzz.cpp)
+astra_fuzzer(command_fuzz command_fuzz.cpp)

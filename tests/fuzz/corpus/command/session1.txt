@@ -1,0 +1,11 @@
+{"command":"CreateObject","args":{"type":"Part.Box","name":"A"}}
+{"command":"CreateObject","args":{"type":"Core.Group","props":{"members":{"type":"ObjectRefList","value":["1"]}}}}
+{"command":"SetProperties","base_revision":2,"args":{"id":"1","props":{"height":{"type":"Quantity","value":{"value":3,"dimension":"Length","unit":"mm","expression":""}}}}}
+{"command":"Preview","args":{"id":"1","props":{"width":{"type":"Quantity","value":{"value":4,"dimension":"Length","unit":"mm","expression":""}}}}}
+{"command":"AcceptPreview"}
+{"command":"Undo"}
+{"command":"Redo"}
+{"command":"RenameObject","args":{"id":"1","name":"B"}}
+{"command":"SetSuppressed","args":{"id":"1","suppressed":true}}
+{"command":"DeleteObjects","args":{"ids":["2","1"]}}
+{"command":"DiscardPreview"}

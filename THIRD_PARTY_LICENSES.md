@@ -46,7 +46,7 @@ packages are recorded with the licence we elect.
 | libsodium | All application cryptography | ISC | Static | Notice shipped. |
 | zstd | Compression | BSD-3-Clause (elected from BSD/GPL-2.0 dual licence) | Static | Notice shipped. |
 | SQLite | Server state | Public domain | Static | None. |
-| nlohmann/json | JSON | MIT | Header-only | Notice shipped. |
+| nlohmann/json | JSON for commands, events, and property values (used only inside `core/doc`, from M1) | MIT | Header-only | Notice shipped. |
 | yaml-cpp | Requirements YAML | MIT | Static | Notice shipped. |
 | libharu | PDF export | Zlib/libpng | Static | Notice shipped. |
 | zlib, libpng (libharu dependencies) | Compression, images | Zlib, libpng | Static | Notice shipped. |
@@ -175,6 +175,7 @@ ones:
 | OpenSSL | 3.5.10 | Apache-2.0 |
 | libsodium | 1.0.22 | ISC |
 | zstd | 1.6.0 | BSD-3-Clause, elected from the BSD-3-Clause OR GPL-2.0-only dual licence |
+| nlohmann/json | 3.12.0 (port version 2) | MIT |
 | GoogleTest | 1.18.0 | BSD-3-Clause (tests only) |
 | React, React DOM | 19.3.1 | MIT |
 | three.js | 0.187.0 | MIT |

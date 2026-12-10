@@ -437,6 +437,7 @@ TEST(DocRecompute, ReadersSeeConsistentSnapshotsWhileTheWriterWorks) {
       ++reads;
     }
   });
+  while (reads.load() == 0) std::this_thread::yield();  // the reader is running before the writer starts
   for (int i = 1; i <= 200; ++i) {
     ASSERT_TRUE(f.set(a, "value", intValue(i)).ok());
     f.doc.recompute();
@@ -563,7 +564,7 @@ TEST(DocUndo, RandomSequencesUndoAndRedoExactly) {
       auto tx = f.doc.begin();
       const int edits = 1 + static_cast<int>(rng() % 3);
       for (int e = 0; e < edits; ++e) {
-        const unsigned kind = rng() % 10;
+        const auto kind = static_cast<unsigned>(rng() % 10);
         if (ids.empty() || kind < 3) {
           std::vector<ObjectId> inputs;
           for (int k = 0; k < 2 && !ids.empty(); ++k) {

@@ -487,7 +487,14 @@ Result<CommitInfo> Document::preview(Transaction&& tx) {
   if (preview_) {
     for (const Change& c : preview_->delta.changes) touched.push_back(c.id);  // objects the old preview changed
   }
-  Preview next{preview_ ? std::move(preview_->base) : current_->model, baseRevision, std::move(delta).value()};
+  Preview next;
+  if (preview_) {
+    next.base = std::move(preview_->base);
+  } else {
+    next.base = current_->model;
+  }
+  next.baseRevision = baseRevision;
+  next.delta = std::move(delta).value();
   CommitInfo info = install(owned.model_, touched);
   preview_ = std::move(next);
   return info;

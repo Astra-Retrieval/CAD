@@ -478,6 +478,11 @@ types in the header.
 
 ## 6. Document model
 
+> **As built in M1** (`core/doc`): objects are data plus a registered
+> `TypeDescriptor` rather than C++ subclasses (DECISIONS D-034); `SketchData`,
+> expression-driven dependencies, and the `RolledBack` status are deferred as
+> recorded there. Snapshots, revisions, and ids follow D-035; previews D-036.
+
 A `Document` owns `Object`s. An object has a type, a stable `ObjectId`, a
 user-visible name, and a set of typed, serializable `Property` values. All
 state that defines the model lives in properties; everything else (shapes,
@@ -579,6 +584,10 @@ and contribute nothing.
 ---
 
 ## 7. Dependency graph and recompute
+
+> **As built in M1**: level-parallel recompute with early cut-off by output
+> hash (DECISIONS D-037, D-038); commands, events, recording, replay, and
+> observers follow D-039.
 
 - **Graph**: nodes are objects. Edges are derived from properties (object
   references, topological references, expression references, and feature

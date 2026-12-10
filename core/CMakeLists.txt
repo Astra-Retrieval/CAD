@@ -27,7 +27,7 @@ target_include_directories(astra_geom SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 
 # --- doc: document model, transactions, recompute, command pipeline --------
 add_library(astra_doc STATIC
-  doc/value.cpp doc/value_proto.cpp doc/document.cpp doc/builtin_types.cpp)
+  doc/value.cpp doc/value_proto.cpp doc/document.cpp doc/builtin_types.cpp doc/command.cpp)
 target_link_libraries(astra_doc PUBLIC astra_base astra_geom astra_proto
   PRIVATE astra_options nlohmann_json::nlohmann_json)
 

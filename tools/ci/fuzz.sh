@@ -12,10 +12,10 @@ export LD_LIBRARY_PATH="$ASTRA_INSTALLED/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH
 seconds="${ASTRA_FUZZ_SECONDS:-60}"
 
 cmake --preset fuzz >/dev/null
-cmake --build build/fuzz --target session_fuzz mesh_decode_fuzz http_fuzz
+cmake --build build/fuzz --target session_fuzz mesh_decode_fuzz http_fuzz value_json_fuzz command_fuzz
 
 mkdir -p build/fuzz/artifacts
-for harness in session_fuzz mesh_decode_fuzz http_fuzz; do
+for harness in session_fuzz mesh_decode_fuzz http_fuzz value_json_fuzz command_fuzz; do
   name="${harness%_fuzz}"
   work="build/fuzz/corpus/$name"
   mkdir -p "$work" "tests/fuzz/corpus/$name"

@@ -6,8 +6,11 @@ reversed decision gets a new entry that supersedes the old one.
 Status values: **proposed** (awaiting your review), **accepted**,
 **superseded**. D-001 to D-019 were **accepted** by the owner on 2026-12-10
 ("All decisions approved, start M0"); their individual status lines predate
-that approval. D-020 onward were made during M0 and are *proposed* until you
-review the M0 pull request. Entries marked **needs review** deviate from, or go beyond, the
+that approval. D-020 to D-031 were made during M0 and were **accepted** by
+the owner on 2026-12-10 ("D-020 to D-031 approved, start M1"); their status
+lines also predate the approval. D-032 onward were made during M1 and are
+*proposed* until you review the M1 pull request. Entries marked **needs
+review** deviate from, or go beyond, the
 literal specification and should be looked at first.
 
 ---
@@ -300,4 +303,140 @@ WebKitGTK and bundles only our binaries and OCCT). The AppImage is built and
 tested, but it bundles 200-odd distribution shared libraries chosen by the
 Tauri bundler; it must not be distributed outside the company until each has
 been checked.
+
+---
+
+## Decisions made during M1
+
+### D-032 M1 starts before M0 is verified on macOS, Windows, Firefox, and Safari
+Status: accepted (owner instruction, 2026-12-10: "start M1").
+Context: the specification says a milestone must pass on every platform before
+the next begins. Only Linux and Chromium can be run from the development
+container, and no self-hosted runners are registered yet.
+Decision: M1 work proceeds on Linux. M0 and M1 both stay **open** in
+PROGRESS.md until the runners have passed them; nothing is reported as passing
+on a platform where it has not been run.
+Consequence: platform defects will be found later than the specification
+intended, and may need rework in M1 code. The M1 code so far (document model)
+has no platform-specific parts, which limits that exposure.
+
+### D-033 JSON form of property values; strict JSON reading
+Status: proposed.
+Decision: a property value is written as `{"type": "<TypeName>", "value": ...}`.
+Integers whose magnitude exceeds 2^53, and every object id, are written as
+decimal strings, because JavaScript and many other JSON readers silently lose
+precision above 2^53. The reader refuses the lossy form (a bare number above
+2^53), non-canonical decimal strings, duplicate keys, nesting deeper than 64,
+invalid UTF-8, unknown or missing keys, and trailing text. Free-form `Json`
+properties are stored as canonical text (sorted keys, no whitespace).
+Library: nlohmann/json 3.12.0 (MIT, header-only), already on the approved list
+in THIRD_PARTY_LICENSES.md section 2; it is used only inside `core/doc`.
+Alternatives rejected: untagged values typed by the descriptor (a recording or
+file would not be readable without the exact type registry that wrote it);
+Boost.JSON (already in the tree, but it has no strict duplicate-key hook and
+does not sort keys).
+Note: the canonical form for the *file format* (M1-11) will be specified
+there; it must agree with this one.
+
+### D-034 Objects are data plus a type descriptor, not a C++ class per feature (needs review)
+Status: proposed.
+Decision: an object is `{id, type name, name, properties, suppressed}` and its
+behaviour comes from a `TypeDescriptor` (property list with types, defaults,
+dimension and enum constraints, and an `execute` function) looked up in a
+`TypeRegistry`. ARCHITECTURE.md section 6 sketched an `Object` base class.
+Why: every object can be validated, serialized, diffed, hashed, undone, and
+replayed by one generic code path; snapshots can share immutable object data;
+plug-in and Python-defined types (M9) register descriptors instead of linking
+C++ subclasses; and no proprietary feature logic needs virtual dispatch across
+a module boundary.
+Deferred, and recorded so they are not forgotten:
+- `SketchData` is not a property type yet; it arrives with the sketcher (M2).
+- `Quantity.expression` is stored as text only. Dependencies created by
+  expressions arrive with the parameter engine (M4); until then dependencies
+  come only from reference properties.
+- The `RolledBack` status exists in the enum but nothing sets it until the
+  feature-tree rollback bar (M3).
+- `TopoRef` names are opaque strings until topological naming (M3).
+
+### D-035 Snapshots, revisions, and ids
+Status: proposed.
+Decision: the document publishes an immutable `Snapshot` after every change;
+readers and observers hold `shared_ptr<const Snapshot>`. A snapshot copies the
+id-to-object map (pointers, not objects), so a commit costs O(number of
+objects). The revision increases on every model change, including undo, redo,
+and previews. Object ids are never reused: the id counter does not go back on
+undo or when a preview is discarded, which is also what makes replay produce
+identical ids.
+Trade-off: O(n) per commit is simple and correct. It has not been profiled on
+large documents yet; the only data point is that creating, committing,
+cycle-checking, and recomputing a 20,000-object chain in one transaction takes
+about 0.2 s in the unit tests. A persistent map would make a commit O(log n);
+that change is internal and will be made if profiling of large assemblies (M5)
+calls for it.
+
+### D-036 Provisional transactions
+Status: proposed.
+Decision: a preview is applied like a commit (visible to observers, recomputed)
+but is not an undo step. A new preview replaces the previous one and always
+starts from the state before any preview. Accept turns the current preview
+into exactly one undo step; discard restores the prior state. While a preview
+is active, commits, undo, and redo are refused with a clear message rather
+than silently discarding the preview.
+
+### D-037 Change detection compares exactly, not within tolerance (needs review)
+Status: proposed.
+Context: the engineering rules say "use tolerance-aware comparisons
+everywhere".
+Decision: geometric comparisons use the named tolerances. *Change detection*
+(is this property value the one already stored, did this output change) is
+bitwise instead.
+Why: with a tolerance, an edit smaller than the tolerance would be silently
+ignored (the user types 10.0000001 and the model keeps 10), and the early
+cut-off could keep stale geometry. Exact comparison can only cause an
+unnecessary recompute, never a wrong result.
+
+### D-038 Recompute scheduling
+Status: proposed.
+Decision: recompute takes the Dirty objects, orders them into dependency
+levels, and runs each level on plain threads (no third-party task library).
+An object is re-executed only if its own data changed or the output hash of a
+dependency differs from the one it last consumed; otherwise it is marked up to
+date without running (early cut-off). A failed or user-suppressed object makes
+its dependents `SuppressedByUpstream`. Cancellation keeps finished work and
+leaves the rest Dirty. An object whose `execute` throws becomes Failed.
+Limitation: parallelism is per level, so a long object delays the next level
+even for unrelated branches. A work-stealing scheduler is a later optimization
+if profiling shows it matters.
+
+### D-039 Commands, events, recording, and observers
+Status: proposed.
+Decision: commands are JSON (`{"command", "args", "base_revision"?}`) handled
+by a registry inside `core/doc`. Order of checks: size, strict parse, known
+command, argument shape, authorization hook, `base_revision`, then the handler.
+Authorization is checked before the revision so that a denied caller learns
+nothing about document state. Every command yields exactly one event (schema
+version 1) with outcome `ok`, `rejected`, `conflict`, or `denied`.
+- The recorder receives each event as one JSON line, including the canonical
+  request. A request that could not be read is recorded as `null`, never
+  verbatim (it may be megabytes of hostile bytes).
+- The recording contains model data. The core does not write it anywhere
+  itself; the sink that persists it must encrypt it (M1-11 and M1-18).
+- Observers get events through per-observer bounded queues on their own
+  threads. A full queue drops the notification for that observer only; it
+  sees the gap in the sequence number and resynchronizes from the next view.
+  This is deliberate: an observer must never be able to stall or exhaust the
+  core. The audit log (M1-14) is **not** an observer; it will be a synchronous
+  sink that fails closed.
+- Not yet done: exposing commands and `Subscribe` over the Protobuf API
+  (comes with M1-16 and M1-17, which need authentication first).
+
+### D-040 M1 is delivered in reviewable slices
+Status: proposed.
+Decision: M1 has 19 tasks. They are delivered as several pull requests, each
+green on its own: (1) document model core, M1-01 to M1-08 plus the value and
+command fuzzers; (2) cryptography, key service, and file format, M1-10 to
+M1-12 and M1-18; (3) policy, audit, identity, and server authentication, M1-13
+to M1-16; (4) engine process split and sandbox, M1-09; (5) user interface and
+documentation, M1-17 and M1-19. M1 is complete only when all five are merged
+and the acceptance tests pass on every platform.
 

@@ -149,3 +149,65 @@ TEST(Tessellation, BoxIsGroupedByTopology) {
 }
 
 }  // namespace
+
+// --- M1 stand-in primitives ------------------------------------------------
+namespace {
+
+using namespace astra;
+
+TEST(GoldenCylinder, TopologyAndMassProperties) {
+  const auto cyl = geom::makeCylinder(5, 40);
+  ASSERT_TRUE(cyl.ok());
+  EXPECT_EQ(cyl.value().kind(), geom::ShapeKind::Solid);
+  EXPECT_EQ(cyl.value().count(geom::ShapeKind::Face), 3U);
+  EXPECT_TRUE(geom::check(cyl.value()).value().valid);
+  const auto m = geom::massProperties(cyl.value());
+  ASSERT_TRUE(m.ok());
+  const double pi = 3.14159265358979323846;
+  const double volume = pi * 25.0 * 40.0;
+  const double area = 2.0 * pi * 25.0 + 2.0 * pi * 5.0 * 40.0;
+  EXPECT_NEAR(m.value().volume, volume, volume * tol::kGoldenRelative);
+  EXPECT_NEAR(m.value().area, area, area * tol::kGoldenRelative);
+  EXPECT_NEAR(m.value().centroid.x, 0.0, tol::kModelLinear);
+  EXPECT_NEAR(m.value().centroid.y, 0.0, tol::kModelLinear);
+  EXPECT_NEAR(m.value().centroid.z, 20.0, tol::kModelLinear);
+}
+
+TEST(GoldenCylinder, RejectsBadDimensions) {
+  for (const double bad : {0.0, -1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
+    EXPECT_EQ(geom::makeCylinder(bad, 1).error().code, ErrorCode::InvalidInput);
+    EXPECT_EQ(geom::makeCylinder(1, bad).error().code, ErrorCode::InvalidInput);
+  }
+}
+
+TEST(GoldenPlacement, MovesWithoutChangingTheBody) {
+  const auto box = geom::makeBox(10, 20, 30);
+  ASSERT_TRUE(box.ok());
+  const double h = std::sqrt(0.5);
+  const auto moved = geom::placed(box.value(), {100, 0, 0}, {0, 0, h, h});  // 90 degrees about Z
+  ASSERT_TRUE(moved.ok());
+  EXPECT_TRUE(geom::check(moved.value()).value().valid);
+  const auto m = geom::massProperties(moved.value()).value();
+  EXPECT_NEAR(m.volume, 6000.0, 6000.0 * tol::kGoldenRelative);
+  EXPECT_NEAR(m.centroid.x, 90.0, tol::kModelLinear);
+  EXPECT_NEAR(m.centroid.y, 5.0, tol::kModelLinear);
+  EXPECT_NEAR(m.centroid.z, 15.0, tol::kModelLinear);
+  const auto bounds = geom::boundingBox(moved.value()).value();
+  EXPECT_NEAR(bounds.min.x, 80.0, tol::kModelLinear);
+  EXPECT_NEAR(bounds.max.x, 100.0, tol::kModelLinear);
+  EXPECT_NEAR(bounds.max.y, 10.0, tol::kModelLinear);
+  // The input is untouched.
+  EXPECT_NEAR(geom::massProperties(box.value()).value().centroid.x, 5.0, tol::kModelLinear);
+}
+
+TEST(GoldenPlacement, RejectsInvalidPlacements) {
+  const auto box = geom::makeBox(1, 1, 1);
+  ASSERT_TRUE(box.ok());
+  EXPECT_EQ(geom::placed(box.value(), {0, 0, 0}, {0, 0, 0, 2}).error().code, ErrorCode::InvalidInput);
+  EXPECT_EQ(geom::placed(box.value(), {0, 0, 0}, {0, 0, 0, 0}).error().code, ErrorCode::InvalidInput);
+  EXPECT_EQ(geom::placed(box.value(), {std::numeric_limits<double>::quiet_NaN(), 0, 0}, {0, 0, 0, 1}).error().code,
+            ErrorCode::InvalidInput);
+  EXPECT_FALSE(geom::placed(geom::Shape{}, {0, 0, 0}, {0, 0, 0, 1}).ok());
+}
+
+}  // namespace
