@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
+  "name": "astracad-sanitizer-deps",
+  "version-string": "0.0.0",
+  "builtin-baseline": "d8503b31b695e197a6ed7e0a3005f8f8dfa433b5",
+  "dependencies": ["protobuf"],
+  "overrides": [
+    { "name": "protobuf", "version": "7.36.2", "port-version": 1 }
+  ]
+}

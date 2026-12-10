@@ -1,0 +1,70 @@
+syntax = "proto3";
+package astra.cad.v1;
+
+import "astra/cad/v1/common.proto";
+
+// Display data for bodies (ARCHITECTURE.md 12). Clients never receive B-rep.
+message MeshUpdate {
+  string document_id = 1;
+  uint64 revision = 2;
+  repeated BodyMesh upserted = 3;
+  repeated uint64 removed_bodies = 4;
+  bool final = 5;
+}
+
+message BodyMesh {
+  uint64 body_id = 1;
+  fixed64 content_hash = 2;
+  uint32 lod = 3;
+  Box3 bounds = 4;
+  Appearance appearance = 5;
+  BufferCodec codec = 6;           // applied to every bytes field below
+  PositionFormat position_format = 7;
+  uint32 vertex_count = 8;
+  bytes positions = 9;             // per position_format
+  bytes normals = 10;              // octahedral, int8 x 2 per vertex
+  IndexFormat index_format = 11;
+  uint32 index_count = 12;
+  bytes indices = 13;              // triangles, contiguous per face
+  repeated FaceRange faces = 14;
+  uint32 edge_point_count = 15;
+  bytes edge_positions = 16;       // float32 xyz little-endian, all polylines
+  repeated EdgeRange edges = 17;
+  repeated VertexPoint vertices = 18;
+}
+
+enum BufferCodec {
+  BUFFER_CODEC_UNSPECIFIED = 0;
+  BUFFER_CODEC_RAW = 1;
+  BUFFER_CODEC_ZSTD = 2;
+}
+
+enum PositionFormat {
+  POSITION_FORMAT_UNSPECIFIED = 0;
+  // uint16 x 3 little-endian per vertex, quantized to `bounds`:
+  // value = min + q / 65535 * (max - min).
+  POSITION_FORMAT_QUANTIZED_U16 = 1;
+  // float32 x 3 little-endian per vertex.
+  POSITION_FORMAT_FLOAT32 = 2;
+}
+
+enum IndexFormat {
+  INDEX_FORMAT_UNSPECIFIED = 0;
+  INDEX_FORMAT_U16 = 1;
+  INDEX_FORMAT_U32 = 2;
+}
+
+message Appearance {
+  fixed32 color_rgba = 1;          // 0xRRGGBBAA
+}
+
+message FaceRange { uint64 topo_id = 1; uint32 first_index = 2; uint32 index_count = 3; }
+message EdgeRange { uint64 topo_id = 1; uint32 first_point = 2; uint32 point_count = 3; }
+message VertexPoint { uint64 topo_id = 1; Vec3 position = 2; }
+
+// M0 bootstrap request: ask the core for a built-in scene. Superseded by
+// OpenDocument in M1, at which point this field number is reserved.
+message RequestScene {
+  string scene = 1;                // "builtin:cube"
+  uint32 lod = 2;                  // 0, 1, or 2
+}

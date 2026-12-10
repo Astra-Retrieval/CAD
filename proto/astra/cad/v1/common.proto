@@ -1,0 +1,5 @@
+syntax = "proto3";
+package astra.cad.v1;
+
+message Vec3 { double x = 1; double y = 2; double z = 3; }
+message Box3 { Vec3 min = 1; Vec3 max = 2; }

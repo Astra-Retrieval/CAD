@@ -1,0 +1,16 @@
+# Astra CAD server image. Build from inside the unpacked server archive:
+#   podman build -t astracad-server -f Containerfile .
+# Run (certificate, key, and token are mounted, never baked in):
+#   podman run --rm -p 8443:8443 --read-only --cap-drop=ALL --security-opt=no-new-privileges \
+#     -v /srv/astracad/secrets:/secrets:ro astracad-server
+FROM debian:13-slim
+RUN useradd --system --no-create-home --shell /usr/sbin/nologin astracad
+COPY --chown=root:root astracad-core /opt/astracad/astracad-core
+COPY --chown=root:root lib /opt/astracad/lib
+COPY --chown=root:root ui /opt/astracad/ui
+COPY --chown=root:root licenses /opt/astracad/licenses
+USER astracad
+EXPOSE 8443
+ENTRYPOINT ["/opt/astracad/astracad-core", "server", "--bind", "0.0.0.0", "--port", "8443", \
+  "--tls-cert", "/secrets/tls-cert.pem", "--tls-key", "/secrets/tls-key.pem", \
+  "--token-file", "/secrets/access-token", "--static-dir", "/opt/astracad/ui"]

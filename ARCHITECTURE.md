@@ -1127,7 +1127,7 @@ polylines and points, with priority vertex over edge over face.
 ### 12.2 Message
 
 ```proto
-// geometry.proto
+// geometry.proto (as implemented in M0)
 message MeshUpdate {
   string document_id = 1; uint64 revision = 2;
   repeated BodyMesh upserted = 3;
@@ -1141,34 +1141,53 @@ message BodyMesh {
   uint32 lod = 3;                         // 0 = coarse preview, 1 = standard, 2 = fine
   Box3 bounds = 4;                        // dequantization frame
   Appearance appearance = 5;
-  Codec codec = 6;                        // RAW or ZSTD applied to each buffer below
-  bytes positions = 7;                    // see 12.3
-  bytes normals = 8;
-  bytes indices = 9;
-  repeated FaceRange faces = 10;
-  bytes edge_positions = 11;              // float32 xyz, all edge polylines concatenated
-  repeated EdgeRange edges = 12;
-  repeated VertexPoint vertices = 13;
-  enum Codec { CODEC_UNSPECIFIED = 0; RAW = 1; ZSTD = 2; }
+  BufferCodec codec = 6;                  // RAW or ZSTD, applied to every bytes field
+  PositionFormat position_format = 7;     // QUANTIZED_U16 or FLOAT32
+  uint32 vertex_count = 8;
+  bytes positions = 9;
+  bytes normals = 10;
+  IndexFormat index_format = 11;          // U16 or U32
+  uint32 index_count = 12;
+  bytes indices = 13;
+  repeated FaceRange faces = 14;
+  uint32 edge_point_count = 15;
+  bytes edge_positions = 16;              // float32 xyz, all edge polylines concatenated
+  repeated EdgeRange edges = 17;
+  repeated VertexPoint vertices = 18;
 }
-message FaceRange { uint64 topo_id = 1; uint32 first_index = 2; uint32 index_count = 3; SnapDescriptor snap = 4; }
-message EdgeRange { uint64 topo_id = 1; uint32 first_point = 2; uint32 point_count = 3; SnapDescriptor snap = 4; }
+message FaceRange { uint64 topo_id = 1; uint32 first_index = 2; uint32 index_count = 3; }
+message EdgeRange { uint64 topo_id = 1; uint32 first_point = 2; uint32 point_count = 3; }
 message VertexPoint { uint64 topo_id = 1; Vec3 position = 2; }
 ```
+
+Formats and element counts are explicit fields rather than a flag byte inside
+a buffer, so a decoder can validate every buffer length before reading it
+(both decoders do, and the C++ one is fuzzed). Snap descriptors on face and
+edge ranges are added with the sketcher in M2, with new field numbers.
+
+In M0 the `topo_id` values are provisional: `(kind << 32) | canonical index`.
+Persistent names replace them in M3; clients treat the value as opaque either
+way.
 
 ### 12.3 Buffer encoding
 
 | Buffer | Encoding |
 |---|---|
-| `positions` | `uint16` x 3 per vertex, quantized to `bounds` (65,535 steps per axis). For bodies whose largest dimension exceeds 65,535 x the LOD's linear deflection, `float32` x 3 is used instead; a flag in the first byte selects. |
+| `positions` | `POSITION_FORMAT_QUANTIZED_U16`: `uint16` x 3 per vertex, quantized to `bounds` (65,535 steps per axis; `value = min + q / 65535 * (max - min)`). `POSITION_FORMAT_FLOAT32`: `float32` x 3, used for bodies whose largest dimension exceeds 65,535 x the LOD's linear deflection. |
 | `normals` | Octahedral encoding, `int8` x 2 per vertex. |
-| `indices` | `uint16` when vertex count < 65,536, else `uint32`. Triangles are grouped by face (contiguous range per face), then vertex-cache ordered within each face. |
+| `indices` | `INDEX_FORMAT_U16` when the vertex count is below 65,536, otherwise `INDEX_FORMAT_U32`. Triangles are grouped by face (one contiguous range per face). |
 | `edge_positions` | `float32` x 3. Edges are not quantized so that silhouette and snapping stay crisp. |
 
 Vertices are not shared across faces (each face owns its vertices), which
 keeps hard edges correct and makes per-face ranges trivial. All buffers are
-little-endian and 4-byte aligned after decompression so the client can wrap
-them in typed arrays without copying.
+little-endian. The client reads them through a `DataView`, so no alignment is
+assumed. Decoded sizes are capped, and a compressed buffer must decompress to
+exactly the size its count field implies.
+
+A cross-language fixture produced by the core
+(`tests/fixtures/cube_10x20x30_lod1_zstd.bin`) is decoded by the TypeScript
+unit tests, and a C++ test fails if the committed fixture no longer matches
+what the core produces.
 
 ### 12.4 Incremental updates and LOD
 

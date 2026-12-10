@@ -1,0 +1,9 @@
+# The kernel adapter is the only code that includes OCCT headers. Two analyser
+# checks cannot model OCCT and report only false positives inside its headers:
+#   clang-analyzer-cplusplus.NewDelete  OCCT's intrusive reference counting
+#     (Standard_Transient with a class-level operator delete).
+#   misc-const-correctness              OCCT accessors that are not
+#     const-qualified upstream.
+# Everything else is inherited from the repository root.
+InheritParentConfig: true
+Checks: '-clang-analyzer-cplusplus.NewDelete'

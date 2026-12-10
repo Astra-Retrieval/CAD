@@ -1,0 +1,46 @@
+syntax = "proto3";
+package astra.cad.v1;
+
+import "astra/cad/v1/geometry.proto";
+import "astra/cad/v1/session.proto";
+
+// One WebSocket binary frame carries exactly one ClientMessage or ServerMessage.
+// Field numbers are never reused (checked by `buf breaking`).
+
+message ClientMessage {
+  uint64 request_id = 1;           // echoed in the response; 0 for one-way
+  oneof body {
+    Hello hello = 10;
+    RequestScene request_scene = 40;
+    Ping ping = 99;
+  }
+}
+
+message ServerMessage {
+  uint64 request_id = 1;           // 0 for unsolicited pushes
+  oneof body {
+    HelloAck hello_ack = 10;
+    Error error = 11;
+    MeshUpdate mesh_update = 15;
+    Pong pong = 99;
+  }
+}
+
+message Error {
+  Code code = 1;
+  string message = 2;              // safe to show to the user
+  string detail_id = 3;            // opaque id correlating with server logs
+  enum Code {
+    CODE_UNSPECIFIED = 0;
+    CODE_INVALID_MESSAGE = 1;
+    CODE_UNAUTHENTICATED = 2;
+    CODE_DENIED_BY_POLICY = 3;
+    CODE_NOT_FOUND = 4;
+    CODE_CONFLICT = 5;
+    CODE_FAILED = 6;
+    CODE_CANCELLED = 7;
+    CODE_RATE_LIMITED = 8;
+    CODE_UNSUPPORTED_VERSION = 9;
+    CODE_LICENSE = 10;
+  }
+}

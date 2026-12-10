@@ -1,0 +1,91 @@
+# CI for Astra CAD. Thin wrapper only: every stage is a script under tools/ci
+# that runs the same way on a developer machine (tools/ci/all.sh).
+#
+# Cost: this workflow uses self-hosted runners exclusively, which consume no
+# paid GitHub Actions minutes. It never falls back to GitHub-hosted runners.
+# Build outputs are kept on the runner's own disk (tools/ci/archive.sh), not in
+# GitHub artifact storage, which is metered for private repositories.
+# It stays dormant until the repository variable ASTRA_CI_ENABLED is set to
+# "true" (Settings > Secrets and variables > Actions > Variables), so nothing
+# queues before the runners exist. Runner setup: docs/CI.md.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    if: vars.ASTRA_CI_ENABLED == 'true'
+    runs-on: [self-hosted, linux, x64, astra]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Dependencies (pinned, from the vendored mirror)
+        run: bash tools/ci/bootstrap.sh --sanitizers
+      - run: bash tools/ci/lint.sh
+      - run: bash tools/ci/build.sh
+      - run: bash tools/ci/test.sh
+      - name: GCC build and tests
+        run: ASTRA_PRESET=gcc bash tools/ci/build.sh && ASTRA_PRESET=gcc bash tools/ci/test.sh
+      - run: bash tools/ci/analysis.sh
+      - run: bash tools/ci/sanitizers.sh
+      - run: bash tools/ci/fuzz.sh
+      - run: bash tools/ci/licenses.sh
+      - run: bash tools/ci/package.sh
+      - run: bash tools/ci/e2e.sh
+      - name: Offline build inputs (vendored mirror)
+        run: bash tools/mirror/populate.sh && bash tools/mirror/verify-offline.sh
+      - name: Keep the build outputs on this runner (no hosted artifact storage)
+        run: bash tools/ci/archive.sh
+
+  macos:
+    if: vars.ASTRA_CI_ENABLED == 'true'
+    runs-on: [self-hosted, macOS, ARM64, astra]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: bash tools/ci/bootstrap.sh
+      - run: bash tools/ci/lint.sh
+      - run: bash tools/ci/build.sh
+      - run: bash tools/ci/test.sh
+      - run: bash tools/ci/licenses.sh
+      - run: bash tools/ci/package.sh
+      - run: bash tools/ci/e2e.sh
+      - name: Keep the build outputs on this runner (no hosted artifact storage)
+        run: bash tools/ci/archive.sh
+
+  windows:
+    if: vars.ASTRA_CI_ENABLED == 'true'
+    runs-on: [self-hosted, windows, x64, astra]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: bash tools/ci/bootstrap.sh
+      - run: bash tools/ci/lint.sh
+      - run: bash tools/ci/build.sh
+      - run: bash tools/ci/test.sh
+      - run: bash tools/ci/licenses.sh
+      - run: bash tools/ci/package.sh
+      - run: bash tools/ci/e2e.sh
+      - name: Keep the build outputs on this runner (no hosted artifact storage)
+        run: bash tools/ci/archive.sh
