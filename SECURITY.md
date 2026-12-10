@@ -538,8 +538,8 @@ grows with each milestone.
 | Security headers | Every response carries the exact header set in section 8. | M0, done |
 | No third-party requests | Playwright fails on any cross-origin request. | M0, done in Chromium |
 | Unauthenticated API | Any message before `Hello`, or with an invalid session: `UNAUTHENTICATED`, connection closed. | M1 |
-| File tamper | Flip one bit in the header, a slot, each chunk; truncate; reorder chunks; swap headers between files: every case refuses to open. | M1 |
-| Wrong key | Open with no matching slot or wrong passphrase: clear error, no plaintext. | M1 |
+| File tamper | Flip one bit in the header, a slot, each chunk; truncate; reorder chunks; swap headers between files: every case refuses to open. | M1, done at the file layer (`format_test`, plus every single-bit flip and every truncation of a whole file) |
+| Wrong key | Open with no matching slot or wrong passphrase: clear error, no plaintext. | M1, done at the file layer |
 | Audit chain | Edit, delete, insert, and truncate records: `audit verify` fails at the right position. | M1 |
 | Fail-closed audit | Make the log unwritable: sensitive actions are refused. | M1 |
 | Policy signature | Altered or unsigned policy bundle is rejected; restrictive default applies and is reported. | M1 |
@@ -547,6 +547,11 @@ grows with each milestone.
 | CSRF | State-changing request without the token, or from another origin: refused. | M1 |
 | Cross-site WebSocket | Upgrade with a foreign `Origin` or a reused ticket: refused. | M1 |
 | Access control | User without `view` cannot open; without `edit` cannot execute commands; cannot address another user's document by ID. | M1 |
+| Command validation | Malformed, oversized, duplicate-key, over-nested, unknown, and wrongly typed commands and values are rejected with no change to the document and exactly one recorded event; fuzzed. | M1, done |
+| Stale edits | A command carrying an out-of-date `base_revision` is refused with `CONFLICT`. | M1, done |
+| Command authorization hook | A command refused by the hook does not run, is recorded as `denied`, and is refused before the revision check (no state disclosure). The real policy service behind the hook arrives with M1-13. | M1, hook done |
+| Observer isolation | An observer cannot modify the document (compile-fail test, four variants); a slow, blocked, or throwing observer does not delay or break commands. | M1, done |
+| Replay integrity | A recording with a missing line does not replay; the divergence is reported at the first differing event. | M1, done |
 | Export denied | Export without permission or blocked by marking: denied in the core, no bytes produced, audited; forging the client request does not help. | M6 |
 | Importer robustness | Fuzz corpora and crash regressions run clean under ASan and UBSan for every importer. | M6 |
 | Referenced-part permission | Assembly referencing a part the user cannot open: part withheld, not leaked through mesh, BOM, or mass properties. | M7 |
@@ -653,4 +658,82 @@ sandboxing of the engine, and every control marked M1 or later in section 13.
 In M0 the engine runs inside the broker process. Until M1 the only thing
 protecting a server-mode deployment is the access token and TLS, so M0 server
 builds are for development and internal evaluation only.
+
+---
+
+## 17. Implementation status after M1, part 1 (document model)
+
+This part of M1 adds the document model, recompute, undo and redo, the command
+pipeline, events, recording, replay, and observers (tasks M1-01 to M1-08). It
+adds **no** new network surface: commands are not yet reachable from the
+protocol, so the M0 attack surface is unchanged.
+
+| Control | Where | Proof |
+|---|---|---|
+| Every value entering the document is validated: finite numbers, unit quaternions, well-formed UTF-8, size limits (1 MiB per string, 65,536 list items, 256-byte names), rectangular tables, canonical JSON | `core/doc/value.cpp` | `doc_value_test`; negative cases for each rule in both the JSON and the Protobuf decoder |
+| Strict JSON reading: duplicate keys, nesting beyond 64 levels, trailing text, and precision-losing integers are refused | `core/doc/value.cpp` | Negative tests, including 100,000 nested brackets; `value_json_fuzz` |
+| A change is checked as a whole before anything becomes visible: unknown types and properties, type and dimension mismatches, dangling references, deletion of a referenced object, and dependency cycles are refused and leave the document untouched | `core/doc/document.cpp` | `doc_document_test`: each refusal asserts that the very same snapshot object is still current |
+| Commands are size-limited (4 MiB), strictly parsed, argument-checked, authorized, and revision-checked, in that order; exactly one event per command | `core/doc/command.cpp` | `doc_command_test` (31 invalid commands, conflict, denial); `command_fuzz` asserts one event per command and that every recording replays to the identical model |
+| A failing or throwing object cannot take the core down; it becomes a Failed state with a user-facing message | `core/doc/document.cpp` | `doc_document_test` |
+| Observers receive read-only views and cannot stall the core | `core/doc/command.cpp` | Compile-fail tests; slow, blocked, and throwing observer tests |
+
+Rules that later M1 work must keep:
+
+1. The session recording and the event stream contain model data. The core
+   hands them to a sink and never writes them itself. Any sink that persists
+   them must encrypt them (M1-11, M1-18), and they must never be logged.
+2. Error `detail` strings in this layer contain object ids and rule names
+   only, never property values or object names. User-facing messages may
+   contain object names; they go to the user who issued the command and into
+   the event, not into the log.
+3. The authorization hook defaults to allow-all only because the policy
+   service does not exist yet. Commands must not be exposed over the protocol
+   before M1-13 to M1-16 replace that default (D-039).
+4. Hashes in this layer (FNV-1a) are for change detection only and must not be
+   used for integrity or authentication.
+
+## 18. Implementation status after M1, part 2 (cryptography, file format)
+
+What now exists, and what does not. Nothing here is reachable from the
+application yet: there is no open or save command in the protocol or the user
+interface until the policy service and audit log exist (M1-13, M1-14).
+
+**Built and tested**
+
+- Cryptography wrappers over libsodium only (DECISIONS.md D-041), checked
+  against published known-answer vectors: XChaCha20-Poly1305, BLAKE2b,
+  Ed25519 (RFC 8032), Argon2id.
+- Key service interface with an in-memory backend and a passphrase-sealed key
+  file (D-042). The key file is refused if it is readable by other users, if
+  its parameters are out of bounds, or if any byte was changed.
+- Native file container (D-043): header fully authenticated, chunked
+  authenticated encryption, keystore, passphrase, and recipient slots.
+- Negative tests that pass: every single-bit flip of a file; every
+  truncation; appended data; chunk reorder, removal, duplication, and
+  truncation at a chunk boundary; header and slot swapped between two files;
+  wrong keystore key, wrong passphrase, wrong recipient key; unknown version,
+  cipher, and slot type; out-of-bounds Argon2id parameters; malformed archive
+  and document content behind a valid key; newer schema refused before a key
+  is tried.
+- The clear header reveals the document id, schema version, and slot
+  metadata, and nothing about the model: a test searches the file for object
+  names and type names.
+- Atomic save with a backup (D-045); autosave files are ciphertext (D-046).
+- Two more fuzz harnesses: the file reader on raw bytes, and the parsers that
+  run on decrypted content.
+
+**Not built, and therefore not claimed**
+
+- Operating-system keystores and PKCS#11. Until they exist the only way to
+  hold a key at rest is the passphrase-sealed key file.
+- Signing of `security.json` by a policy key, and any use of the embedded
+  security metadata (M1-13).
+- Policy checks and audit records on open, save, and export (M1-13, M1-14).
+  The file functions are library calls with no caller yet.
+- Passphrases in guarded memory (D-041).
+- Plaintext is held in ordinary process memory while a document is open and
+  while a file is being written or read. Only keys are in guarded memory.
+- The backup file `<name>.bak` and the autosave file are encrypted with the
+  same slots as the file they came from; they are not removed automatically.
+- Windows and macOS: none of this has been compiled or run there.
 

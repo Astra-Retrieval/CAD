@@ -1,5 +1,5 @@
 # Module layering (ARCHITECTURE.md 2):
-#   base <- geom <- engine <- broker <- app
+#   base <- crypto;  base <- geom <- doc <- format (also crypto) <- engine <- broker <- app
 # Only astra_geom may see OCCT, and only privately.
 
 # --- Generated protobuf code (not subject to our warning set) ---------------
@@ -14,7 +14,7 @@ protobuf_generate(TARGET astra_proto LANGUAGE cpp
 target_include_directories(astra_proto SYSTEM PUBLIC ${ASTRA_PROTO_OUT})
 
 # --- base -------------------------------------------------------------------
-add_library(astra_base STATIC base/secret.cpp base/log.cpp)
+add_library(astra_base STATIC base/secret.cpp base/log.cpp base/fs.cpp)
 target_include_directories(astra_base PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(astra_base PRIVATE astra_options unofficial-sodium::sodium)
 
@@ -25,9 +25,25 @@ target_link_libraries(astra_geom PUBLIC astra_base PRIVATE astra_options
   TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKMesh TKShHealing)
 target_include_directories(astra_geom SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 
+# --- doc: document model, transactions, recompute, command pipeline --------
+add_library(astra_doc STATIC
+  doc/value.cpp doc/value_proto.cpp doc/document.cpp doc/builtin_types.cpp doc/command.cpp doc/serialize.cpp)
+target_link_libraries(astra_doc PUBLIC astra_base astra_geom astra_proto
+  PRIVATE astra_options nlohmann_json::nlohmann_json)
+
+# --- crypto: libsodium wrappers and the key service -----------------------
+add_library(astra_crypto STATIC crypto/crypto.cpp crypto/key_service.cpp)
+target_link_libraries(astra_crypto PUBLIC astra_base PRIVATE astra_options unofficial-sodium::sodium)
+
+# --- format: the encrypted native file and autosave ------------------------
+add_library(astra_format STATIC
+  format/container.cpp format/native_file.cpp format/migrations.cpp format/autosave.cpp)
+target_link_libraries(astra_format PUBLIC astra_base astra_doc astra_crypto
+  PRIVATE astra_options nlohmann_json::nlohmann_json zstd::libzstd)
+
 # --- engine -----------------------------------------------------------------
 add_library(astra_engine STATIC engine/mesh_codec.cpp engine/inprocess_engine.cpp)
-target_link_libraries(astra_engine PUBLIC astra_base astra_geom astra_proto
+target_link_libraries(astra_engine PUBLIC astra_base astra_geom astra_doc astra_format astra_proto
   PRIVATE astra_options zstd::libzstd)
 
 # --- broker -----------------------------------------------------------------

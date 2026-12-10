@@ -2,78 +2,118 @@
 
 ## Current state
 
-- **Milestone**: **M0, implemented and passing on Linux x86-64. Not yet
-  complete**, because the specification requires every milestone to work on
-  all three desktop operating systems and in Chrome, Firefox, and Safari, and
-  only Linux and Chromium could be run from this session (a Linux container).
-  macOS, Windows, Firefox, and Safari are **unverified**, not passing.
-- **What exists**: the monorepo, build system, pinned dependencies and
-  vendored mirror, the C++ core (kernel adapter over OCCT, in-process engine,
-  broker with sidecar and server roles), the Protobuf API skeleton, the React
-  and three.js viewer, the Tauri shell, Linux packaging (`.deb`, AppImage,
-  server archive), and the full CI pipeline as scripts.
-- **What a user can do**: start the desktop app or open the server in a
-  browser, see a 40 mm cube built and tessellated by OCCT, orbit, pan, and
-  zoom it, and see the face, edge, or vertex under the pointer identified.
-  There are no CAD features yet.
-- **Next milestone (M1) must not start** until the M0 acceptance tests have
-  passed on your macOS and Windows runners and in Firefox and Safari.
+- **Milestone**: **M1 in progress**. Part 1 of 5 (document model) and part 2
+  of 5 (cryptography wrappers, key service, native file format, file fuzzers,
+  autosave store) are implemented and passing on Linux x86-64. **M1 is not
+  complete**: see the task table; M1-10 and M1-18 are only partly done, and
+  M1-09, M1-13 to M1-17, and M1-19 have not been started.
+- **M0 remains open** on macOS, Windows, Firefox, and Safari: those are still
+  **unverified**, because only Linux and Chromium can be run from the
+  development container and no self-hosted runner is registered yet
+  (DECISIONS.md D-032).
+- **What exists**: everything from M0, plus the `astra_doc` library
+  (`core/doc`): typed property values with JSON and Protobuf codecs, a type
+  registry, the document with immutable snapshots and a dependency graph
+  derived from properties, cycle detection, transactions, unlimited undo and
+  redo, provisional transactions (previews), the recompute scheduler, the
+  command pipeline, versioned events, session recording and replay, and the
+  observer bus. The kernel adapter gained a cylinder primitive and rigid
+  placement. Part 2 added `astra_crypto` (`core/crypto`: libsodium wrappers
+  and the key service) and `astra_format` (`core/format`: the encrypted
+  native file, schema migrations, atomic save, and the autosave store).
+- **What a user can do**: nothing new yet. The application still shows the M0
+  cube. The document model and the file format are tested libraries that are **not yet connected**
+  to the protocol or the user interface; that connection needs authentication
+  and policy first (M1-13 to M1-17, DECISIONS.md D-039).
+
+## M1 task status
+
+| Task | Status |
+|---|---|
+| M1-01 Property system, codecs, type registry | **Done**, tested (one deferral: `SketchData` arrives with M2, D-034) |
+| M1-02 Document, snapshot, derived graph, cycle detection | **Done**, tested |
+| M1-03 Recompute scheduler | **Done**, tested, clean under TSan |
+| M1-04 Transactions, undo and redo, provisional transactions | **Done**, tested (property-based test included) |
+| M1-05 Command pipeline, `base_revision` conflicts | **Done**, tested |
+| M1-06 Event bus, versioned events, session recorder | **Done**, tested |
+| M1-07 Session replay | **Done**, tested (model, ids, and kernel-measured geometry identical) |
+| M1-08 Observer API | **Partly done**: in-process observers and the read-only view are done and tested; the remote `Subscribe` call over the protocol is **not done** (needs M1-16) |
+| M1-09 Engine process split and sandbox | Not started |
+| M1-10 Cryptography wrappers and key service | **Partly done**: wrappers with known-answer tests, key service interface, in-memory backend, and passphrase-sealed key file are done and tested. **Not done**: operating-system keystores and PKCS#11 with the SoftHSM2 test (D-042) |
+| M1-11 Native file format | **Done at the library level**, tested, with the tamper matrix. **Not done**: cache entries; signed `security.json` (needs M1-13); the sidecar-against-server byte-identity test (needs open and save in the protocol) (D-043) |
+| M1-12 Fuzzers | **Done**: value, command, file container, and file payload fuzzers |
+| M1-13 Policy service | Not started (the pipeline has the hook it will plug into) |
+| M1-14 Audit log | Not started |
+| M1-15 Identity | Not started |
+| M1-16 Server authentication | Not started |
+| M1-17 User interface (tree, properties, undo, open and save, login) | Not started |
+| M1-18 Encrypted autosave and recovery | **Partly done**: the encrypted autosave store with recovery is done and tested. **Not done**: the timer, the recovery prompt, and the kill-and-recover test (need M1-09 and M1-17) (D-046) |
+| M1-19 ASVS Level 2 document and documentation updates | Not started |
+
+Not yet met from the "every feature" rule, because they need tasks that are
+not done: Playwright tests in the desktop shell and the browser (needs the
+user interface, M1-17). The save, reload, and recompute test now exists
+(`NativeFile.RoundTripKeepsModelAndGeometry`).
 
 ## Test results (actually run, 2026-12-10, Linux x86-64 container)
 
-All from one run of `tools/ci/all.sh` on the final code, which ended with
-`all stages: PASS`. The package and e2e stages were also run a second time on
-their own and passed again.
+Run on the final part 2 code. The first full run of `tools/ci/all.sh` stopped
+at the sanitizer stage with a real finding (see the session log); after the
+fix, the sanitizer stage and every later stage were run one by one, and lint
+and analysis were run again. Firefox is not installed here, so end-to-end ran
+with `ASTRA_E2E_BROWSERS=chromium`; Firefox stays unverified, as in M0.
 
 | Stage | Result | Detail from the output |
 |---|---|---|
-| lint | PASS | OCCT containment, private OCCT linkage, deferred features off, empty desktop capability set, desktop CSP, no remote URLs in shipped sources, manifests in step, every version pinned, `buf lint` |
-| build | PASS | Clang 18, warnings as errors; UI bundle gate: "no inline code, no source maps, no third-party origins" |
-| test: C++ (Clang) | PASS | `100% tests passed, 0 tests failed out of 38` |
-| test: C++ (GCC 13) | PASS | `100% tests passed, 0 tests failed out of 38` (run separately with the `gcc` preset) |
-| test: UI | PASS | `Test Files 3 passed (3)`, `Tests 17 passed (17)`; type check and ESLint clean |
-| test: end-to-end, negative, and gate self-tests | PASS | `60 passed` (24 against the real core binary, 12 network-checker, 24 licence-policy) |
-| analysis | PASS | clang-tidy on 11 files and cppcheck, no findings; 3 narrow suppressions, each with its reason in the code |
-| sanitizers: ASan with UBSan | PASS | unit `38 of 38`; end-to-end against the instrumented core `24 passed` |
-| sanitizers: TSan | PASS | unit `38 of 38`; end-to-end against the instrumented core `24 passed` |
-| fuzz (60 s each) | PASS | session 1,551,635 runs; mesh decoder 1,684,295 runs; HTTP path and origin 2,282,518 runs; no findings |
-| licenses | PASS | `406 cargo, 164 npm, 69 vcpkg; all on the allowlist`; bill of materials with 636 components |
-| package | PASS | see "Package and end-to-end" below |
-| e2e | PASS | see "Package and end-to-end" below |
-| offline mirror proof | PASS | inside a network namespace with no interfaces: 67 of 67 archives in the mirror, `npm ci --offline` for all three trees, `cargo fetch --offline` |
+| lint | PASS | all structural gates |
+| build | PASS | Clang 18, warnings as errors; UI bundle gate clean |
+| test: C++ (Clang) | PASS | `100% tests passed, 0 tests failed out of 143` (103 before, 40 new) |
+| test: C++ (GCC 13) | PASS | `100% tests passed, 0 tests failed out of 143` |
+| test: UI | PASS | `Test Files 3 passed (3)`, `Tests 17 passed (17)` (unchanged; no UI work yet) |
+| test: end-to-end, negative, and gate self-tests | PASS | `60 passed in 11.69s` |
+| analysis | PASS | clang-tidy on 24 files and cppcheck, no findings, no suppressions added |
+| sanitizers: ASan with UBSan | PASS after one fix | first run `1 tests failed out of 143`; after the fix `143 of 143`; end-to-end `24 passed` |
+| sanitizers: TSan | PASS | unit `143 of 143`; end-to-end `24 passed` |
+| fuzz | PASS | 60 s each before the fix: session 1,410,793 runs; mesh decoder 1,744,667; HTTP 1,789,128; value 1,725,497; command 4,462; **file container 856,009; file payload 1,289,413**; no findings. Run again for 15 s each on the fixed code: no findings |
+| licenses | PASS | `406 cargo, 164 npm, 70 vcpkg; all on the allowlist`; bill of materials with 637 components (no dependency added) |
+| package | PASS | `.deb` 19.9 MB, AppImage 96.4 MB, server archive 17.9 MB |
+| e2e (Chromium only) | PASS | browser `6 passed`; desktop through `tauri-driver` `6 passed`; no-network gate `356 address-bearing calls, 0 violations` |
 
-### Package and end-to-end
+The 40 new C++ tests: 19 for cryptography, the key service, and file helpers
+(including known-answer vectors for XChaCha20-Poly1305, BLAKE2b, Ed25519, and
+Argon2id), and 21 for the file format (round trip with geometry, slots, the
+tamper matrix, malformed content, migration with a committed fixture, atomic
+save, and autosave).
 
-Outputs in `build/dist` (not committed):
+### Part 2 against the plan's acceptance criteria
 
-| File | Size |
-|---|---|
-| `Astra CAD_0.1.0_amd64.deb` | 19.9 MB |
-| `Astra CAD_0.1.0_amd64.AppImage` | 96.4 MB |
-| `astracad-server-0.1.0-linux-x86_64.tar.gz` | 17.9 MB |
-| `astra-cad.cdx.json` (CycloneDX bill of materials) | 242 kB |
-| `licenses.txt`, `SHA256SUMS` | |
+| Task | Criterion | Status |
+|---|---|---|
+| M1-10 | Known-answer tests against libsodium vectors | Met |
+| M1-10 | PKCS#11 wrap and unwrap against SoftHSM2 | **Not met**: not built (D-042) |
+| M1-10 | No keystore gives an explicit prompt, never a plaintext key file | Met at the library level: explicit error, and the only key file is sealed; the prompt itself is user interface (M1-17) |
+| M1-11 | Save, reload, recompute equality | Met (model equal, kernel-measured volume and area equal) |
+| M1-11 | Caches deleted, reopened, same model | **Not applicable yet**: no caches are written |
+| M1-11 | Required entries byte-identical between sidecar and server saves | Partly: two saves of one model give byte-identical required entries (test); the cross-process test needs save in the protocol |
+| M1-11 | Full tamper matrix | Met, and extended to every bit and every truncation |
+| M1-12 | File parser fuzzer | Met (two harnesses) |
+| M1-18 | Autosave file is ciphertext | Met |
+| M1-18 | Kill the engine and the app; reopening offers recovery | **Not met**: needs M1-09 and M1-17 |
 
-The package stage also checks that the core is stripped, has no debug
-sections, loads no shared library other than OCCT and the C and C++ runtimes,
-and that the UI bundle has no source maps. Release signing was skipped because
-no key was supplied (by design).
+### Part 1 against the plan's acceptance criteria
 
-End-to-end output:
+| Task | Criterion | Proof |
+|---|---|---|
+| M1-01 | Round trips for every type with edge values (NaN rejected, large integers, Unicode names) | 33 sample values through JSON and Protobuf, exact; NaN and infinities refused at every entry point; integers at and beyond 2^53; non-ASCII names |
+| M1-02 | A cycle-creating change is rejected with the cycle named and nothing committed | The message spells out `"Node1" → "Node3" → "Node2" → "Node1"`; the test checks that the same snapshot object is still current |
+| M1-03 | Only dirty nodes execute; a failing node suppresses dependents and the document stays usable; TSan clean | Instrumented objects count executions; early cut-off, failure, recovery, user suppression, parallel execution, and cancellation each have a test; TSan run above |
+| M1-04 | Random sequences, full undo returns to the start, redo to the end | 8 seeds, more than 100 (up to 300) committed transactions each, model hash compared at every step in both directions |
+| M1-05 | Validate, apply, and invalid-input tests; stale revision gives `CONFLICT` | 31 invalid commands each leave the document untouched; conflict test |
+| M1-06 | Exactly one event per command, failures and denials included | Counted in the invalid-command, denial, and concurrency tests, and asserted by the fuzzer |
+| M1-07 | Replay gives a geometrically identical model with identical ids | A 24-command session (with a rejection, a denial, a conflict, a failing feature, undo, redo, and previews) replays to the same model, ids, statuses, and kernel-measured volume, area, centroid, counts, and bounding box |
+| M1-08 | Observers get all events in order; cannot obtain a mutable document; a slow observer does not delay commands | Order test; 4 compile-fail variants with a compiling control; slow, blocked, and throwing observer tests |
 
-- Browser (Chromium, server mode over TLS): `6 passed` (cube shown and
-  orbited, hover reports a face, every request stays on the serving origin
-  with no CSP violation, full security header set, wrong token refused,
-  malformed token rejected before any connection).
-- Desktop (the binary from the built `.deb`, through `tauri-driver`):
-  `6 passed` (cube shown from the sidecar, hover reports a face, orbit changes
-  the picture, no global Tauri object in the webview, sidecar listens on
-  loopback only and the token is in neither its command line nor its
-  environment, sidecar exits when the app closes).
-- No-network gate: checker self-tests `12 passed`; bare sidecar
-  `1 address-bearing calls, 0 violations`; packaged desktop app with the cube
-  on screen (`28.9% of the window is lit`)
-  `350 address-bearing calls, 0 violations`; `no-network: PASS`.
+## M0 status (unchanged since M0; still open on other platforms)
 
 ### M0 acceptance, item by item
 
@@ -130,9 +170,75 @@ a plan; that cannot be judged yet.
    token, no accounts, no audit log (SECURITY.md section 16).
 6. The UI bundle is one 852 kB JavaScript file; code splitting is deferred.
 
-No test is failing, skipped, or disabled.
+7. **One unexplained test failure, seen once, not reproduced.** At the start
+   of this session, the first run of the end-to-end suite after the container
+   had been idle for about 7.5 hours failed
+   `test_nt_server_refuses_cross_site_websocket` with `TimeoutError: timed out
+   while waiting for handshake response` (`1 failed, 59 passed`). It then
+   passed in 2 full-suite runs, 25 runs of that test alone, 12 runs of its
+   test directory, and every pipeline run since. The cause is **not known**
+   and nothing was changed for it. If it recurs on a runner it must be
+   investigated, not retried away.
+8. **The document model is not reachable from the application yet** (see
+   "Current state"). No user-visible feature of M1 exists.
+9. **A commit costs time proportional to the number of objects** in the
+   document (DECISIONS.md D-035). Fine for now; not yet profiled on large
+   documents.
+10. **Recompute parallelism is per dependency level** (D-038): one slow object
+    delays the next level of unrelated branches.
+11. `tools/ci/all.sh` needs `ASTRA_E2E_BROWSERS=chromium` in this container
+    because Firefox is not installed; on a runner the default (Chromium and
+    Firefox, plus WebKit on macOS) is the right one.
+
+12. **Keys at rest need a passphrase for now**: no operating-system keystore
+    or PKCS#11 backend exists (D-042).
+13. **Files are held whole in memory** when read or written, with a 1 GiB cap
+    (D-043). Passphrases are not yet in guarded memory (D-041).
+14. **The Windows branch of the file helpers has never been compiled** (D-045).
+15. `<name>.bak` and autosave files are never cleaned up automatically.
+
+No test is failing, skipped, or disabled in the configuration that can be run
+here.
 
 ## Session log
+
+### 2026-12-10, session 4: M1 part 2 (cryptography, file format)
+
+Owner instruction: "D-032 to D-040 approved, continue M1". Those decisions are
+now recorded as accepted.
+
+Done: `core/crypto`, `core/format`, `core/base/fs`, document serialization and
+`Document::restore`, 40 tests, two fuzzers with seed corpora, a schema-1
+fixture, decisions D-041 to D-046, SECURITY.md section 18.
+
+Found and fixed while testing:
+- UBSan: decoding an empty hex string passed a null buffer to libsodium, which
+  declares the argument non-null. Empty input now returns before the call.
+  The existing test `CryptoEncoding.HexIsStrict` covers it under the
+  sanitizer build.
+
+Not done, by choice, and recorded: operating-system keystores, PKCS#11,
+caches, signed security metadata, the autosave timer and prompt.
+
+### 2026-12-10, session 3: M1 part 1 (document model)
+
+Session start: read the five documents; ran the suite on merged `main`
+(lint PASS, C++ 38 of 38, UI 17 of 17, end-to-end 59 of 60 on the first run
+with the unreproduced failure in "Known bugs" item 7, then 60 of 60).
+
+Done: tasks M1-01 to M1-08 as listed above, two new fuzzers, the cylinder and
+placement operations in the kernel adapter, decisions D-032 to D-040,
+SECURITY.md section 17, and the licence record for nlohmann/json.
+
+Found and fixed while testing:
+- Cycle detection was cubic in the worst case (it searched again from every
+  changed object); a 20,000-object chain test exposed it. It is now one linear
+  search.
+- A test could finish before its reader thread started (seen once under
+  load); the test now waits for the reader.
+- GCC rejected a narrowing conversion in a test that Clang accepted.
+- clang-tidy: one needless copy and one analyser false alarm, both resolved by
+  rewriting the code rather than suppressing.
 
 ### 2026-12-10, session 2: M0
 
@@ -158,20 +264,29 @@ owner.
 
 ## Next steps
 
-1. **Owner**: review the M0 pull request and decisions D-020 to D-031.
+1. **Owner**: review the M1 pull request (parts 1 and 2) and decisions D-041
+   to D-046 (D-042 and D-043 need your attention).
 2. **Owner**: register the three self-hosted runners (docs/CI.md) and set
-   `ASTRA_CI_ENABLED`. This is the only way M0 can be completed.
-3. First runner results: fix whatever the macOS and Windows jobs turn up
-   (expect packaging and path issues), run Firefox and WebKit, record GPU
-   benchmark numbers.
-4. When all three runners are green: declare M0 done and begin M1 at task
-   M1-01.
+   `ASTRA_CI_ENABLED`. M0 and M1 cannot be completed without them.
+3. M1 part 3: policy service, audit log, identity, and server authentication
+   (M1-13 to M1-16); then expose commands, open, save, and `Subscribe` over
+   the protocol, sign `security.json`, and add the cross-process file test.
+4. M1 part 4: engine process split and sandbox (M1-09).
+5. M1 part 5: user interface (M1-17, with the passphrase and recovery
+   prompts) and the ASVS document (M1-19).
+6. Finish M1-10: operating-system keystores (each on its own platform) and
+   PKCS#11 with SoftHSM2.
+7. Still owed from M0: `buf breaking` in the lint stage, advisory scanning,
+   macOS and Windows no-network gates, mirroring the Tauri bundler tools, the
+   AppImage licence inventory.
 
 ## Open questions for the owner
 
 1. Runners: when will the Mac, Windows, and Linux machines be available?
-2. D-031: is an internal-only AppImage acceptable for now, with `.deb` as the
-   supported Linux package?
-3. D-030: are Unicode-3.0 and unmodified MPL-2.0 Rust crates (pulled in by
-   Tauri) acceptable? They are free for closed-source commercial use.
+2. D-042: may SoftHSM2 (BSD-2-Clause, free) be added to the build
+   environment so the PKCS#11 backend can be tested? And is a
+   passphrase-sealed key file acceptable as the only at-rest option until the
+   operating-system keystores are built?
+3. D-043: is a fresh document key on every save (so changing recipients
+   rewrites the file) acceptable?
 4. The open cost questions in COSTS.md section 4 still stand.

@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package astra.cad.v1;
+
+import "astra/cad/v1/common.proto";
+
+// Property values of document objects (ARCHITECTURE.md section 6). The set of
+// types is closed; adding one is a schema change.
+
+message QuantityValue {
+  double value = 1;                // internal units: mm, rad, kg
+  Dimension dimension = 2;
+  string display_unit = 3;         // for example "mm", "in", "deg"
+  string expression = 4;           // empty when the value is not driven
+}
+
+enum Dimension {
+  DIMENSION_UNSPECIFIED = 0;
+  DIMENSION_NONE = 1;
+  DIMENSION_LENGTH = 2;
+  DIMENSION_ANGLE = 3;
+  DIMENSION_MASS = 4;
+  DIMENSION_AREA = 5;
+  DIMENSION_VOLUME = 6;
+  DIMENSION_DENSITY = 7;
+}
+
+message PlacementValue {
+  Vec3 position = 1;
+  // Unit quaternion.
+  double qx = 2;
+  double qy = 3;
+  double qz = 4;
+  double qw = 5;
+}
+
+message ObjectRefList {
+  repeated uint64 ids = 1;
+}
+
+message TopoRefValue {
+  uint64 object_id = 1;
+  string name = 2;                 // persistent name, opaque to clients
+}
+
+message TopoRefList {
+  repeated TopoRefValue refs = 1;
+}
+
+message TableValue {
+  repeated string columns = 1;
+  repeated TableRow rows = 2;
+}
+
+message TableRow {
+  repeated string cells = 1;
+}
+
+message PropertyValue {
+  oneof kind {
+    bool bool_value = 1;
+    sint64 int_value = 2;
+    double float_value = 3;
+    string string_value = 4;
+    string enum_value = 5;
+    QuantityValue quantity = 6;
+    Vec3 vec3 = 7;
+    PlacementValue placement = 8;
+    uint64 object_ref = 9;
+    ObjectRefList object_refs = 10;
+    TopoRefValue topo_ref = 11;
+    TopoRefList topo_refs = 12;
+    TableValue table = 13;
+    string json = 14;              // canonical JSON text
+  }
+}

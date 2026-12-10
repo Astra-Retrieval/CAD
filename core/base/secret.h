@@ -50,6 +50,8 @@ class Secret {
   }
   // For passing to cryptographic functions only.
   std::span<const std::uint8_t, N> reveal() const { return std::span<const std::uint8_t, N>(p_, N); }
+  // For cryptographic functions that write a key in place. Nothing else.
+  std::span<std::uint8_t, N> writable() { return std::span<std::uint8_t, N>(p_, N); }
   static constexpr std::size_t size() { return N; }
 
  private:

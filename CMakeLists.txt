@@ -92,6 +92,7 @@ find_package(Boost CONFIG REQUIRED COMPONENTS asio beast)
 find_package(OpenSSL REQUIRED)
 find_package(unofficial-sodium CONFIG REQUIRED)
 find_package(zstd CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
 
 add_subdirectory(core)
 

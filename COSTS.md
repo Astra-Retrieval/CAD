@@ -114,4 +114,5 @@ GitHub, that is a deferred, optional step and would be listed in section 3.
 |---|---|
 | 2026-12-10 | Initial version. No paid item is in use. |
 | 2026-12-10 | M0 complete on Linux. Still no paid item in use. Confirmed in practice: every dependency came through vcpkg, npm, Cargo, pip, or the distribution's package manager at no cost; CI uses self-hosted runners only and is dormant until enabled; build outputs stay on the runner instead of GitHub artifact storage (metered for private repositories); no platform signing is attempted; the release signature step is off unless you supply your own Ed25519 key. |
-
+| 2026-12-10 | M1 part 1 (document model). Still no paid item in use. One dependency added: nlohmann/json 3.12.0 (MIT, header-only, free for closed-source commercial use), fetched through the pinned vcpkg registry and the vendored mirror. No new service, tool, or CI requirement. |
+| 2026-12-10 | M1 part 2 (cryptography, key service, file format, autosave). Still no paid item in use. No dependency added: libsodium and zstd were already in the manifest from M0. Operating-system keystores and PKCS#11 are not built yet; when they are, they use free system interfaces and, for tests, SoftHSM2 (BSD-2-Clause, free). |
