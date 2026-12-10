@@ -215,6 +215,7 @@ std::string_view errorCodeName(ErrorCode code) {
     case ErrorCode::NotFound: return "not_found";
     case ErrorCode::Io: return "io";
     case ErrorCode::Conflict: return "conflict";
+    case ErrorCode::Tampered: return "tampered";
   }
   return "unknown";
 }

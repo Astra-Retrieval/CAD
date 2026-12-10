@@ -538,8 +538,8 @@ grows with each milestone.
 | Security headers | Every response carries the exact header set in section 8. | M0, done |
 | No third-party requests | Playwright fails on any cross-origin request. | M0, done in Chromium |
 | Unauthenticated API | Any message before `Hello`, or with an invalid session: `UNAUTHENTICATED`, connection closed. | M1 |
-| File tamper | Flip one bit in the header, a slot, each chunk; truncate; reorder chunks; swap headers between files: every case refuses to open. | M1 |
-| Wrong key | Open with no matching slot or wrong passphrase: clear error, no plaintext. | M1 |
+| File tamper | Flip one bit in the header, a slot, each chunk; truncate; reorder chunks; swap headers between files: every case refuses to open. | M1, done at the file layer (`format_test`, plus every single-bit flip and every truncation of a whole file) |
+| Wrong key | Open with no matching slot or wrong passphrase: clear error, no plaintext. | M1, done at the file layer |
 | Audit chain | Edit, delete, insert, and truncate records: `audit verify` fails at the right position. | M1 |
 | Fail-closed audit | Make the log unwritable: sensitive actions are refused. | M1 |
 | Policy signature | Altered or unsigned policy bundle is rejected; restrictive default applies and is reported. | M1 |
@@ -691,4 +691,49 @@ Rules that later M1 work must keep:
    before M1-13 to M1-16 replace that default (D-039).
 4. Hashes in this layer (FNV-1a) are for change detection only and must not be
    used for integrity or authentication.
+
+## 18. Implementation status after M1, part 2 (cryptography, file format)
+
+What now exists, and what does not. Nothing here is reachable from the
+application yet: there is no open or save command in the protocol or the user
+interface until the policy service and audit log exist (M1-13, M1-14).
+
+**Built and tested**
+
+- Cryptography wrappers over libsodium only (DECISIONS.md D-041), checked
+  against published known-answer vectors: XChaCha20-Poly1305, BLAKE2b,
+  Ed25519 (RFC 8032), Argon2id.
+- Key service interface with an in-memory backend and a passphrase-sealed key
+  file (D-042). The key file is refused if it is readable by other users, if
+  its parameters are out of bounds, or if any byte was changed.
+- Native file container (D-043): header fully authenticated, chunked
+  authenticated encryption, keystore, passphrase, and recipient slots.
+- Negative tests that pass: every single-bit flip of a file; every
+  truncation; appended data; chunk reorder, removal, duplication, and
+  truncation at a chunk boundary; header and slot swapped between two files;
+  wrong keystore key, wrong passphrase, wrong recipient key; unknown version,
+  cipher, and slot type; out-of-bounds Argon2id parameters; malformed archive
+  and document content behind a valid key; newer schema refused before a key
+  is tried.
+- The clear header reveals the document id, schema version, and slot
+  metadata, and nothing about the model: a test searches the file for object
+  names and type names.
+- Atomic save with a backup (D-045); autosave files are ciphertext (D-046).
+- Two more fuzz harnesses: the file reader on raw bytes, and the parsers that
+  run on decrypted content.
+
+**Not built, and therefore not claimed**
+
+- Operating-system keystores and PKCS#11. Until they exist the only way to
+  hold a key at rest is the passphrase-sealed key file.
+- Signing of `security.json` by a policy key, and any use of the embedded
+  security metadata (M1-13).
+- Policy checks and audit records on open, save, and export (M1-13, M1-14).
+  The file functions are library calls with no caller yet.
+- Passphrases in guarded memory (D-041).
+- Plaintext is held in ordinary process memory while a document is open and
+  while a file is being written or read. Only keys are in guarded memory.
+- The backup file `<name>.bak` and the autosave file are encrypted with the
+  same slots as the file they came from; they are not removed automatically.
+- Windows and macOS: none of this has been compiled or run there.
 

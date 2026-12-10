@@ -19,6 +19,7 @@ enum class ErrorCode {
   NotFound,
   Io,
   Conflict,  // the request was based on a state that has since changed
+  Tampered,  // data failed an integrity or authenticity check
 };
 
 // NOLINT below: the analyser cannot model std::variant and reports the copy of

@@ -74,6 +74,8 @@ struct TypeDescriptor {
   std::vector<PropertyDescriptor> properties;
   ExecuteFn execute;
   const PropertyDescriptor* property(std::string_view name) const;
+  // Whether `value` may be stored in the property `name` of this type.
+  Result<void> accepts(std::string_view name, const Value& value) const;
 };
 
 class TypeRegistry {
@@ -165,6 +167,11 @@ class Document {
 
   SnapshotPtr snapshot() const;
   const TypeRegistry& registry() const { return *registry_; }
+
+  // Loads a complete model into a new, empty document (file open, recovery).
+  // The model is checked like a transaction: unknown types, invalid values,
+  // dangling references, and cycles are refused. Not an undo step.
+  Result<CommitInfo> restore(Model model);
 
   Transaction begin() const;
   // Consumes the transaction.

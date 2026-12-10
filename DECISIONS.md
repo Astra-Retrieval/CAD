@@ -8,8 +8,10 @@ Status values: **proposed** (awaiting your review), **accepted**,
 ("All decisions approved, start M0"); their individual status lines predate
 that approval. D-020 to D-031 were made during M0 and were **accepted** by
 the owner on 2026-12-10 ("D-020 to D-031 approved, start M1"); their status
-lines also predate the approval. D-032 onward were made during M1 and are
-*proposed* until you review the M1 pull request. Entries marked **needs
+lines also predate the approval. D-032 to D-040 were made during M1 part 1 and were **accepted**
+by the owner on 2026-12-10 ("D-032 to D-040 approved, continue M1"); their
+status lines predate the approval. D-041 onward were made during M1 part 2
+and are *proposed* until you review them. Entries marked **needs
 review** deviate from, or go beyond, the
 literal specification and should be looked at first.
 
@@ -440,3 +442,97 @@ to M1-16; (4) engine process split and sandbox, M1-09; (5) user interface and
 documentation, M1-17 and M1-19. M1 is complete only when all five are merged
 and the acceptance tests pass on every platform.
 
+### D-041 Cryptography module and algorithm choices
+Status: proposed.
+Decision: `core/crypto` is the only code that calls libsodium, and it only
+calls high-level libsodium constructions; no primitive is implemented here.
+File and key encryption: XChaCha20-Poly1305 (random 192-bit nonce, so nonce
+reuse is not a practical concern). Streams: libsodium secretstream. Passphrase
+keys: Argon2id, default 3 passes over 256 MiB, with accepted bounds of 2
+passes and 64 MiB (minimum) to 10 passes and 1 GiB (maximum); parameters read
+from a file outside these bounds are refused, so a crafted file can neither
+weaken the derivation nor exhaust memory. Hashing: BLAKE2b-256. Recipient
+slots: X25519 sealed boxes. Signatures: Ed25519. Keys live in `Secret<N>`
+(locked, guarded memory, zeroed on release).
+Limitation: passphrases reach the core as ordinary strings for now and are
+not held in guarded memory. This is fixed when the passphrase prompt is built
+(M1-17).
+Rejected: AES-GCM (needs hardware support for constant-time speed and has a
+96-bit nonce); writing any primitive ourselves (forbidden by the
+specification).
+
+### D-042 Key service scope in this slice (needs review)
+Status: proposed.
+Decision: `KeyService` exposes key id, wrap, and unwrap; the key-encryption
+key never leaves it. Two backends exist: an in-memory one (tests, and the
+engine once the broker hands it a key) and a **sealed key file** protected by
+a passphrase (Argon2id plus XChaCha20-Poly1305, parameters authenticated,
+file must be owner-only, creation never overwrites).
+**Not built yet**: the operating-system keystores (macOS Keychain, Windows
+DPAPI, Linux Secret Service) and PKCS#11 (the plan's SoftHSM2 acceptance
+test). `openPlatformKeystore()` returns an explicit "not supported" error
+that tells the user to choose a passphrase; it never falls back to a
+plaintext key file, and a test proves that. Reason: each keystore needs its
+platform to test on, and neither a Secret Service daemon nor SoftHSM2 is
+installed in the build container. Installing SoftHSM2 (BSD-2-Clause, free) is
+a question for you because it changes the build environment. Task M1-10 stays
+open until these exist.
+
+### D-043 Native file container, as built
+Status: proposed.
+Decision: the file is `magic | container version | header length | canonical
+JSON header | encrypted stream`. The header holds the document id, schema
+version, cipher name, chunk size, key slots, and the hash of the payload
+manifest. Everything before the stream is authenticated as associated data of
+the first chunk, and the header must be byte-for-byte canonical, so no header
+bit can change without detection. The payload is compressed entries (zstd)
+inside 64 KiB secretstream chunks; the last chunk carries the final tag, so
+truncation, reordering, duplication, and removal of chunks are all detected.
+Slot types: keystore, passphrase, and recipient (public key).
+Deviations from ARCHITECTURE.md section 15, for you to confirm:
+1. **Every save uses a fresh random document key.** Adding or removing a slot
+   therefore rewrites the file, where section 15 said it would not
+   re-encrypt. This is simpler, removes any nonce or key reuse question across
+   saves, and means a removed recipient cannot open later versions. Cost: a
+   full rewrite, which a save does anyway.
+2. **Files are read and written whole, in memory**, capped at 1 GiB.
+   Streaming input and output is deferred until documents are large enough to
+   need it.
+3. **Required entries only.** `document.json` is real; `naming.json`,
+   `requirements.json`, and `security.json` are empty placeholders until the
+   features that own them exist (M3, M10, and M1-13). `security.json` is not
+   yet signed by a policy key. Cache entries (B-rep, meshes, thumbnail) are
+   not written; a reopened document recomputes its geometry.
+Errors: a failed authentication reports "damaged or modified" (code
+Tampered); a wrong passphrase reports "not correct, or the file has been
+modified" (code Denied), because the two cannot be told apart for a
+passphrase slot; an unknown container version, cipher, or slot type, and a
+newer schema, report "not supported" before any key is tried.
+
+### D-044 Schema versions and migrations
+Status: proposed.
+Decision: the document schema version is in the clear header and in the
+manifest. Opening an older file runs registered migrations one version at a
+time on the decrypted JSON; a newer file is refused. The current version is
+2. Version 1 existed only during development (objects had `label` and no
+`suppressed`); it is kept as a real migration, with a committed fixture file
+(`tests/fixtures/format/schema1.astracad`) that must open forever. A fixture
+is added for every future schema version.
+
+### D-045 Atomic save and backup
+Status: proposed.
+Decision: save writes a new owner-only temporary file in the same directory,
+flushes it to disk, keeps the previous file as `<name>.bak` (hard link, or a
+copy where links are unavailable), renames over the target, and flushes the
+directory. A failed save leaves the previous file untouched. The Windows
+code path is written but **has never been compiled or run**.
+
+### D-046 Autosave store
+Status: proposed.
+Decision: autosave files are ordinary native files (same encryption, same
+tamper detection) in an owner-only directory, one per document id, protected
+by a keystore slot and carrying the revision they were taken at. Recovery
+returns the model and revision; a damaged autosave file is reported, never
+silently ignored. **Not built yet**: the timer that calls it, the recovery
+prompt in the user interface, and the kill-and-recover acceptance test
+(M1-17 and M1-09). Task M1-18 stays open.

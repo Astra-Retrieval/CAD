@@ -123,6 +123,10 @@ std::vector<ObjectId> references(const ObjectData& object) {
 }
 
 // --- Types -----------------------------------------------------------------
+Result<void> TypeDescriptor::accepts(std::string_view propertyName, const Value& value) const {
+  return checkProperty(*this, propertyName, value);
+}
+
 const PropertyDescriptor* TypeDescriptor::property(std::string_view propertyName) const {
   for (const PropertyDescriptor& p : properties) {
     if (p.name == propertyName) return &p;
@@ -303,6 +307,40 @@ SnapshotPtr Document::snapshot() const {
 void Document::publish(std::shared_ptr<const Snapshot> next) {
   const std::scoped_lock lock(mutex_);
   current_ = std::move(next);
+}
+
+Result<CommitInfo> Document::restore(Model model) {
+  if (current_->revision != 0 || !undo_.empty() || !redo_.empty() || preview_) {
+    return invalid("A model can only be loaded into a new document.", "restore into a used document");
+  }
+  std::vector<ObjectId> ids;
+  ObjectId highest = 0;
+  for (const auto& [id, object] : model.objects) {
+    if (id == 0 || object == nullptr || object->id != id) return invalid("The model is not valid.", "object id");
+    const TypeDescriptor* type = registry_->find(object->type);
+    if (type == nullptr) {
+      return Error{ErrorCode::Unsupported,
+                   "The model uses an object type that this version does not know: \"" +
+                       object->type.substr(0, kMaxNameBytes) + "\".",
+                   "unregistered type"};
+    }
+    if (auto ok = validateName(object->name); !ok) return ok.error();
+    if (object->props.size() != type->properties.size()) return invalid("The model is not valid.", "property set");
+    for (const auto& [name, value] : object->props) {
+      if (auto ok = type->accepts(name, value); !ok) return ok.error();
+    }
+    ids.push_back(id);
+    highest = id;
+  }
+  std::vector<ObjectId> ordered = model.order;
+  std::sort(ordered.begin(), ordered.end());
+  if (ordered != ids) return invalid("The model is not valid.", "order does not list every object once");
+  if (model.nextId <= highest) return invalid("The model is not valid.", "next id");
+  // Reference and cycle rules are the same as for any other change.
+  const Transaction all{registry_, 0, model};
+  auto delta = check(all, Model{}, 0);
+  if (!delta) return delta.error();
+  return install(std::move(model), ids);
 }
 
 Transaction Document::begin() const {

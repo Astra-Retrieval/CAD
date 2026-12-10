@@ -1,5 +1,5 @@
-// Internal JSON helpers of the document layer. Not included by other modules:
-// the JSON library stays an implementation detail of core/doc.
+// Internal JSON helpers. Included only by core/doc and core/format sources,
+// never by a public header, so the JSON library stays an implementation detail.
 #pragma once
 #include <string>
 #include <string_view>

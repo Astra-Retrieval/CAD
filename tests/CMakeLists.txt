@@ -14,6 +14,9 @@ astra_test(http_test unit/http_test.cpp)
 astra_test(doc_value_test unit/doc_value_test.cpp)
 astra_test(doc_document_test unit/doc_document_test.cpp)
 astra_test(doc_command_test unit/doc_command_test.cpp)
+astra_test(crypto_test unit/crypto_test.cpp)
+astra_test(format_test unit/format_test.cpp)
+target_compile_definitions(format_test PRIVATE ASTRA_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
 # Compile-fail tests: the control must build as part of the normal build; each
 # mutation variant is built on demand by ctest and must fail to compile with
