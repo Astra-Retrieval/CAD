@@ -11,6 +11,8 @@ astra_test(geom_golden_test unit/geom_golden_test.cpp)
 astra_test(mesh_codec_test unit/mesh_codec_test.cpp)
 astra_test(session_test unit/session_test.cpp)
 astra_test(http_test unit/http_test.cpp)
+astra_test(doc_value_test unit/doc_value_test.cpp)
+astra_test(doc_document_test unit/doc_document_test.cpp)
 
 # Cross-language fixture: generator tool and the drift check.
 add_executable(astra_make_fixtures tools/make_fixtures.cpp)
