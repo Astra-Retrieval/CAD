@@ -10,6 +10,7 @@
       "cacheVariables": {
         "VCPKG_INSTALLED_DIR": "$env{ASTRA_DEPS}/installed",
         "VCPKG_MANIFEST_INSTALL": "OFF",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
         "VCPKG_TARGET_TRIPLET": "$env{ASTRA_TRIPLET}",
         "VCPKG_HOST_TRIPLET": "$env{ASTRA_TRIPLET}",
         "CMAKE_CXX_COMPILER": "clang++",

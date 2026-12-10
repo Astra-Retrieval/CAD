@@ -73,7 +73,7 @@ void tessellateFace(const TopoDS_Face& face, std::uint32_t faceIndex, Tessellate
     if (reversed) std::swap(b, c);
     const gp_Vec e1(world[static_cast<std::size_t>(a - 1)], world[static_cast<std::size_t>(b - 1)]);
     const gp_Vec e2(world[static_cast<std::size_t>(a - 1)], world[static_cast<std::size_t>(c - 1)]);
-    gp_Vec n = e1.Crossed(e2);
+    const gp_Vec n = e1.Crossed(e2);
     if (n.SquareMagnitude() > 0) {
       const gp_Dir d(n);
       for (const int k : {a, b, c}) fallback[static_cast<std::size_t>(k - 1)] = d;
@@ -133,7 +133,7 @@ Result<TessellatedBody> tessellate(const Shape& shape, const MeshParams& params)
     const double linear = std::max(params.relative ? params.linearDeflection * diag : params.linearDeflection,
                                    tol::kModelLinear);
 
-    BRepMesh_IncrementalMesh mesher(copy, linear, false, params.angularDeflection, false);
+    const BRepMesh_IncrementalMesh mesher(copy, linear, false, params.angularDeflection, false);
     if (!mesher.IsDone()) {
       return Error{ErrorCode::OperationFailed, "Preparing geometry for display failed.", "BRepMesh not done"};
     }

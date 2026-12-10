@@ -17,3 +17,13 @@ fi
 cd "$ASTRA_ROOT"
 "$VCPKG_ROOT/vcpkg" install --triplet "$ASTRA_TRIPLET" --host-triplet "$ASTRA_TRIPLET" \
   --x-install-root="$ASTRA_DEPS/installed"
+
+# Optional: the sanitizer-instrumented protobuf and Abseil used by the asan,
+# tsan, and fuzz presets (third_party/vcpkg/sanitizer/README.md).
+if [ "${1:-}" = "--sanitizers" ]; then
+  for kind in asan tsan; do
+    "$VCPKG_ROOT/vcpkg" install --triplet "$ASTRA_TRIPLET-$kind" --host-triplet "$ASTRA_TRIPLET" \
+      --x-manifest-root="$ASTRA_ROOT/third_party/vcpkg/sanitizer" \
+      --x-install-root="$ASTRA_DEPS/installed-san/$kind"
+  done
+fi

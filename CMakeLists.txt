@@ -67,6 +67,25 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release")
   endif()
 endif()
 
+# Sanitized code must link sanitizer-built protobuf and Abseil: their inline
+# code and class layout depend on the sanitizer. No silent fallback to the
+# ordinary builds (third_party/vcpkg/sanitizer/README.md).
+if(NOT ASTRA_SANITIZE STREQUAL "none")
+  if(ASTRA_SANITIZE STREQUAL "address")
+    set(_astra_san_kind asan)
+  else()
+    set(_astra_san_kind tsan)
+  endif()
+  set(_astra_san_prefix "$ENV{ASTRA_DEPS}/installed-san/${_astra_san_kind}/${VCPKG_TARGET_TRIPLET}-${_astra_san_kind}")
+  if(NOT EXISTS "${_astra_san_prefix}/share/protobuf/protobuf-config.cmake")
+    message(FATAL_ERROR "Sanitizer dependencies are missing at ${_astra_san_prefix}. "
+                        "Run tools/ci/bootstrap.sh --sanitizers.")
+  endif()
+  set(Protobuf_DIR "${_astra_san_prefix}/share/protobuf" CACHE PATH "" FORCE)
+  set(absl_DIR "${_astra_san_prefix}/share/absl" CACHE PATH "" FORCE)
+  set(utf8_range_DIR "${_astra_san_prefix}/share/utf8_range" CACHE PATH "" FORCE)
+endif()
+
 find_package(OpenCASCADE CONFIG REQUIRED)
 find_package(Protobuf CONFIG REQUIRED)
 find_package(Boost CONFIG REQUIRED COMPONENTS asio beast)

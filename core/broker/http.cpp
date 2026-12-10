@@ -43,7 +43,7 @@ std::optional<std::filesystem::path> resolveStatic(const std::filesystem::path& 
   std::error_code ec;
   const auto canonicalRoot = std::filesystem::canonical(root, ec);
   if (ec) return std::nullopt;
-  const auto file = std::filesystem::canonical(canonicalRoot / rel, ec);
+  auto file = std::filesystem::canonical(canonicalRoot / rel, ec);
   if (ec || !std::filesystem::is_regular_file(file, ec) || ec) return std::nullopt;
   // After resolving symlinks the file must still be inside the root.
   const auto mismatch = std::mismatch(canonicalRoot.begin(), canonicalRoot.end(), file.begin(), file.end());

@@ -48,7 +48,7 @@ void onSignal(int /*signal*/) {
 }
 
 int usage() {
-  std::fputs(
+  (void)std::fputs(
       "usage:\n"
       "  astracad-core sidecar [--origin <origin>]...\n"
       "  astracad-core server --token-file <file> [--bind <ip>] [--port <n>] [--static-dir <dir>]\n"
@@ -59,7 +59,7 @@ int usage() {
 }
 
 int fail(const std::string& message) {
-  std::fprintf(stderr, "astracad-core: %s\n", message.c_str());
+  (void)std::fprintf(stderr, "astracad-core: %s\n", message.c_str());
   return 1;
 }
 
@@ -182,11 +182,14 @@ int main(int argc, char** argv) {
   const auto port = server.start();
   if (!port) return fail(port.error().userMessage);
   gServer = &server;
-  std::signal(SIGINT, onSignal);
-  std::signal(SIGTERM, onSignal);
+  if (std::signal(SIGINT, onSignal) == SIG_ERR || std::signal(SIGTERM, onSignal) == SIG_ERR) {
+    return fail("signal handlers could not be installed");
+  }
 
-  std::printf("{\"port\":%u}\n", static_cast<unsigned>(port.value()));
-  std::fflush(stdout);
+  // The shell waits for this line; failing to deliver it is fatal.
+  if (std::printf("{\"port\":%u}\n", static_cast<unsigned>(port.value())) < 0 || std::fflush(stdout) != 0) {
+    return fail("the port could not be reported on standard output");
+  }
   astra::log::info("listening", {{"port", static_cast<std::int64_t>(port.value())}});
 
   std::thread stdinWatch;

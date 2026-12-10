@@ -85,7 +85,8 @@ Response respond(const Shared& shared, const Request& req) {
   if (target == "/healthz") return makeResponse(req, http::status::ok, "text/plain; charset=utf-8", "ok\n", tls);
   if (shared.config.mode == Mode::Server) {
     if (const auto file = resolveStatic(shared.config.staticDir, target)) {
-      std::ifstream in(*file, std::ios::binary);
+      // Reading through rdbuf() changes the stream; the check misjudges it.
+      std::ifstream in(*file, std::ios::binary);  // NOLINT(misc-const-correctness)
       if (in) {
         std::ostringstream body;
         body << in.rdbuf();
@@ -156,8 +157,8 @@ net::awaitable<void> serveHttp(Shared& shared, Stream stream) {
   beast::flat_buffer buffer;
   for (;;) {
     http::request_parser<http::string_body> parser;
-    parser.header_limit(16 * 1024);
-    parser.body_limit(16 * 1024);
+    parser.header_limit(16U * 1024U);
+    parser.body_limit(std::uint64_t{16} * 1024U);
     beast::get_lowest_layer(stream).expires_after(30s);
     auto [ec, n] = co_await http::async_read(stream, buffer, parser, kAwait);
     if (ec) co_return;
@@ -166,6 +167,9 @@ net::awaitable<void> serveHttp(Shared& shared, Stream stream) {
       co_await runWebSocket(shared, std::move(stream), std::move(req));
       co_return;
     }
+    // Not reached after the move above: that branch ends in co_return, which
+    // cppcheck does not model.
+    // cppcheck-suppress accessMoved
     Response res = respond(shared, req);
     const bool keepAlive = res.keep_alive();
     auto [wec, wn] = co_await http::async_write(stream, res, kAwait);
@@ -243,8 +247,7 @@ Result<std::uint16_t> Server::start() {
     if (cfg.tlsCert.empty() || cfg.tlsKey.empty()) {
       return Error{ErrorCode::InvalidInput, "Both a TLS certificate and a key are required.", "tls pair"};
     }
-    impl_->tls.emplace(net::ssl::context::tls_server);
-    net::ssl::context& ctx = *impl_->tls;
+    net::ssl::context& ctx = impl_->tls.emplace(net::ssl::context::tls_server);
     ctx.set_options(net::ssl::context::default_workarounds | net::ssl::context::no_sslv2 |
                     net::ssl::context::no_sslv3 | net::ssl::context::no_tlsv1 | net::ssl::context::no_tlsv1_1 |
                     net::ssl::context::single_dh_use);

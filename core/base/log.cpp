@@ -30,7 +30,7 @@ std::string jsonEscape(std::string_view s) {
     if (c == '"' || c == '\\') { out.push_back('\\'); out.push_back(ch); }
     else if (c < 0x20 || c == 0x7f) {
       char buf[8];
-      std::snprintf(buf, sizeof buf, "\\u%04x", static_cast<unsigned>(c));
+      (void)std::snprintf(buf, sizeof buf, "\\u%04x", static_cast<unsigned>(c));
       out += buf;
     } else out.push_back(ch);
   }
@@ -51,7 +51,7 @@ void write(Level level, std::string_view event, std::initializer_list<Field> fie
   }
   line += "}\n";
   const std::lock_guard<std::mutex> lock(gMutex);
-  std::fwrite(line.data(), 1, line.size(), stderr);
+  (void)std::fwrite(line.data(), 1, line.size(), stderr);
 }
 
 }  // namespace astra::log

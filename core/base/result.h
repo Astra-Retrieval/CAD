@@ -20,8 +20,11 @@ enum class ErrorCode {
   Io,
 };
 
-struct Error {
-  ErrorCode code;
+// NOLINT below: the analyser cannot model std::variant and reports the copy of
+// an Error held by a Result as uninitialized. Every Error is created with a
+// code, and the member also has a default.
+struct Error {  // NOLINT(clang-analyzer-core.uninitialized.Assign)
+  ErrorCode code = ErrorCode::OperationFailed;
   std::string userMessage;  // safe to show to the user
   std::string detail;       // for logs; never contains secrets or model data
 };

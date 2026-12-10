@@ -90,7 +90,7 @@ Result<MassProps> massProperties(const Shape& shape) {
     const gp_Mat i = vol.MatrixOfInertia();
     for (int r = 0; r < 3; ++r) {
       for (int k = 0; k < 3; ++k) {
-        m.inertiaAboutCentroid[static_cast<std::size_t>(r * 3 + k)] = i.Value(r + 1, k + 1);
+        m.inertiaAboutCentroid[static_cast<std::size_t>(r) * 3 + static_cast<std::size_t>(k)] = i.Value(r + 1, k + 1);
       }
     }
     return m;

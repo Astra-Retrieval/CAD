@@ -21,8 +21,8 @@ void append(std::string& out, T v) {
   out.append(b, sizeof(T));
 }
 
-Result<std::string> pack(std::string raw, pb::BufferCodec codec) {
-  if (codec == pb::BUFFER_CODEC_RAW) return raw;
+Result<std::string> pack(std::string&& raw, pb::BufferCodec codec) {
+  if (codec == pb::BUFFER_CODEC_RAW) return std::move(raw);
   std::string out(ZSTD_compressBound(raw.size()), '\0');
   const std::size_t n = ZSTD_compress(out.data(), out.size(), raw.data(), raw.size(), 3);
   if (ZSTD_isError(n) != 0U) return Error{ErrorCode::OperationFailed, "Compressing display data failed.", "zstd"};
