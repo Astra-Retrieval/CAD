@@ -69,9 +69,13 @@ ok = main["builtin-baseline"] == san["builtin-baseline"]
 want = {o["name"]: o for o in main["overrides"]}
 for o in san["overrides"]:
     ok = ok and want.get(o["name"]) == o
-a = json.load(open("vcpkg-configuration.json"))["default-registry"]["baseline"]
-b = json.load(open("third_party/vcpkg/sanitizer/vcpkg-configuration.json"))["default-registry"]["baseline"]
-if not (ok and a == b == main["builtin-baseline"]):
+# Both manifests must use the built-in registry of the pinned vcpkg checkout:
+# a git registry would contact the network on every build.
+for path in ("vcpkg-configuration.json", "third_party/vcpkg/sanitizer/vcpkg-configuration.json"):
+    ok = ok and "default-registry" not in json.load(open(path)) and "registries" not in json.load(open(path))
+env = open("tools/ci/env.sh").read()
+ok = ok and f'ASTRA_VCPKG_COMMIT="{main["builtin-baseline"]}"' in env
+if not ok:
     print("LINT FAIL: vcpkg baselines or versions have drifted between manifests", file=sys.stderr); sys.exit(1)
 PY
 

@@ -1,0 +1,33 @@
+[Unit]
+Description=Astra CAD server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=astracad
+Group=astracad
+ExecStart=/opt/astracad/astracad-core server --bind 0.0.0.0 --port 8443 \
+  --tls-cert /etc/astracad/tls-cert.pem --tls-key /etc/astracad/tls-key.pem \
+  --token-file /etc/astracad/access-token --static-dir /opt/astracad/ui
+Restart=on-failure
+# Hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+AmbientCapabilities=
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

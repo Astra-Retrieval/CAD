@@ -94,6 +94,7 @@ def main() -> int:
         os.replace(tmp, cached)
         with open(os.path.join(MIRROR, "assets.index"), "a", encoding="utf-8") as idx:
             idx.write(f"{want}  {url}\n")
+    os.makedirs(os.path.dirname(os.path.abspath(dst)), exist_ok=True)
     shutil.copyfile(cached, dst)
     return 0
 

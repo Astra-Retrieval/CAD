@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
-    "licenses": "node ../tools/license-check/npm-licenses.mjs"
+    "licenses": "node ../tools/license-check/npm-licenses.mjs",
+    "bench:build": "vite build --config vite.bench.config.ts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
