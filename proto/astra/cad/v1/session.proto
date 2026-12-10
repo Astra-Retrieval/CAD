@@ -1,0 +1,47 @@
+syntax = "proto3";
+package astra.cad.v1;
+
+// First message on every connection. Anything else before it closes the socket.
+message Hello {
+  uint32 protocol_major = 1;
+  uint32 protocol_minor = 2;
+  ClientKind client_kind = 3;
+  // Desktop: the per-session sidecar token. Server (until accounts arrive in
+  // M1): the operator-provisioned access token. Exactly 32 bytes.
+  bytes token = 4;
+  // Reserved for the one-time WebSocket ticket bound to a cookie session (M1).
+  reserved 5;
+  // Mesh codecs the client can decode, in order of preference.
+  repeated MeshCodec codecs = 6;
+}
+
+enum ClientKind {
+  CLIENT_KIND_UNSPECIFIED = 0;
+  CLIENT_KIND_DESKTOP = 1;
+  CLIENT_KIND_BROWSER = 2;
+}
+
+enum MeshCodec {
+  MESH_CODEC_UNSPECIFIED = 0;
+  MESH_CODEC_RAW = 1;
+  MESH_CODEC_ZSTD = 2;
+}
+
+message HelloAck {
+  uint32 protocol_major = 1;
+  uint32 protocol_minor = 2;
+  string session_id = 3;
+  MeshCodec codec = 4;
+  string core_version = 5;
+  string kernel_version = 6;
+  CoreMode mode = 7;
+}
+
+enum CoreMode {
+  CORE_MODE_UNSPECIFIED = 0;
+  CORE_MODE_SIDECAR = 1;
+  CORE_MODE_SERVER = 2;
+}
+
+message Ping { uint64 nonce = 1; }
+message Pong { uint64 nonce = 1; }
